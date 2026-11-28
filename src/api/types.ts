@@ -63,6 +63,9 @@ export type OnboardingSession =
   | { kind: SessionKind; started_at: string }
   | { kind: 'eat'; fast_at: string };
 
+/** `timeline`: fasts and eating windows only; `all`: also meals, the library and goals. */
+export type ResetScope = 'timeline' | 'all';
+
 export type OnboardingInput = {
   timezone: string;
   goals: GoalsInput;

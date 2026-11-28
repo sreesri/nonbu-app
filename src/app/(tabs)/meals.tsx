@@ -5,7 +5,7 @@ import { Pressable, RefreshControl, View } from 'react-native';
 import { useDailySummary, useMealsDay } from '@/api/hooks';
 import type { Meal } from '@/api/types';
 import { isUnsynced } from '@/api/writes';
-import { FavouriteStar } from '@/components/FavouriteMeals';
+import { FavouriteStar } from '@/components/FavouriteStar';
 import { MacroBar } from '@/components/MacroBar';
 import { Body, Button, Card, ErrorText, Label, QueryFallback, Row, Screen, Title } from '@/components/ui';
 import { formatDayLabel, formatHours, formatTime, round, shiftDateKey, todayKey } from '@/lib/format';

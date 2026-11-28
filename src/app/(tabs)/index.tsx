@@ -6,8 +6,8 @@ import { useCurrentSession, useDailySummary, useLatestMeal, useMe, useSessions, 
 import type { DailySummary, Session } from '@/api/types';
 import { AnimatedProgressBar } from '@/components/AnimatedProgressBar';
 import { FastControls } from '@/components/FastControls';
-import { FavouriteMeals } from '@/components/FavouriteMeals';
 import { LastMealClock, LastMealNote } from '@/components/LastMealClock';
+import { useConfirmReset } from '@/components/StartOver';
 import { TodayChecklist, type ChecklistItem } from '@/components/TodayChecklist';
 import { TodayStrip } from '@/components/TodayStrip';
 import { Body, Button, Card, ErrorText, Label, Loading, QueryFallback, Row, Screen, Title } from '@/components/ui';
@@ -27,6 +27,8 @@ const shortDateTime = (ms: number) => format(ms, 'EEE h:mm a');
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3600_000;
+/** A timer running longer than this most likely means meals or fasts went unlogged. */
+const STALE_TIMER_HOURS = 72;
 
 /** A fast reached its goal today: one that ended today, or the open one. */
 function fastGoalReachedToday(sessions: Session[], current: Session | null | undefined, now: number): boolean {
@@ -152,6 +154,10 @@ export default function HomeScreen() {
   // Once the window has closed, the fast that matters is the one counting from the last meal.
   const fastingSinceMeal = session && lastMealMs !== null && windowClosed(session, minute);
 
+  const { confirm: confirmReset } = useConfirmReset();
+  const timerStartMs = fastingSinceMeal ? lastMealMs : session ? new Date(session.started_at).getTime() : null;
+  const timerStale = timerStartMs !== null && minute - timerStartMs > STALE_TIMER_HOURS * HOUR_MS;
+
   const queries = [me, current, todaySessions, summary, latestMeal, streak];
   const refreshing = queries.some((q) => q.isRefetching);
   const refresh = () => queries.forEach((q) => q.refetch());
@@ -187,12 +193,18 @@ export default function HomeScreen() {
             <Body muted>No fasts yet. Start one to see your timer here.</Body>
           </View>
         )}
+        {timerStale ? (
+          <Row>
+            <Body muted style={{ flex: 1, fontSize: 13 }}>
+              Over {STALE_TIMER_HOURS}h? If you missed logging, start the timer afresh.
+            </Body>
+            <Button title="Reset timer" variant="secondary" onPress={() => confirmReset('timeline')} />
+          </Row>
+        ) : null}
         {current.isSuccess ? (
           <FastControls session={session} targetHours={defaultTarget} startFrom={lastMealMs} alwaysPickTime />
         ) : null}
       </Card>
-
-      <FavouriteMeals />
 
       <Card>
         <Label muted>Calories today</Label>

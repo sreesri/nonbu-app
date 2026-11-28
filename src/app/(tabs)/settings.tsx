@@ -8,6 +8,7 @@ import type { Goals } from '@/api/types';
 import { deviceTimezone, useAuth } from '@/auth/AuthProvider';
 import { FastingScheduleEditor } from '@/components/FastingScheduleEditor';
 import { GoalFields } from '@/components/GoalFields';
+import { StartOverCard } from '@/components/StartOver';
 import { Body, Button, Card, ErrorText, Label, Loading, Row, Screen, Title } from '@/components/ui';
 import { API_URL } from '@/lib/config';
 import { goalDrafts, parseGoalDrafts } from '@/lib/goals';
@@ -152,6 +153,8 @@ export default function SettingsScreen() {
       )}
 
       <UpdatesCard />
+
+      {user ? <StartOverCard /> : null}
 
       <Button title="Sign out" variant="danger" onPress={signOut} />
       <View style={{ height: spacing.xl }} />

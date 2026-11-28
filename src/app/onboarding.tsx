@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-import { useCompleteOnboarding } from '@/api/hooks';
+import { useCompleteOnboarding, useMe } from '@/api/hooks';
 import type { OnboardingSession } from '@/api/types';
 import { deviceTimezone } from '@/auth/AuthProvider';
 import { DateTimeField } from '@/components/DateTimeField';
@@ -87,15 +87,17 @@ function toOnboardingSession(situation: Situation, at: Date): OnboardingSession 
 export default function OnboardingScreen() {
   const now = useNow(60_000);
   const complete = useCompleteOnboarding();
+  // Set after "Reset fasting timer", which keeps the goals; defaults for a new account.
+  const goals = useMe().data?.goals;
   const [step, setStep] = useState(0);
-  const [fastHours, setFastHours] = useState(DEFAULT_FAST_HOURS);
+  const [fastHours, setFastHours] = useState(goals?.default_fast_hours ?? DEFAULT_FAST_HOURS);
   const [situation, setSituation] = useState<Situation>('fasting');
   const [times, setTimes] = useState<Record<Situation, Date>>(() => ({
     fasting: new Date(),
     eating: new Date(),
     later: new Date(Date.now() + DEFAULT_LATER_START_HOURS * HOUR_MS),
   }));
-  const [drafts, setDrafts] = useState(() => goalDrafts());
+  const [drafts, setDrafts] = useState(() => goalDrafts(goals));
 
   const chosen = SITUATIONS.find((s) => s.key === situation) ?? SITUATIONS[0];
   const time = describeTime(situation, times[situation], fastHours, now);

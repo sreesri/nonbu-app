@@ -8,6 +8,7 @@ import type {
   LibraryDish,
   Meal,
   OnboardingInput,
+  ResetScope,
   SavedMeal,
   Session,
   SessionKind,
@@ -48,6 +49,22 @@ export function useCompleteOnboarding() {
       qc.setQueryData(keys.me, user);
       qc.invalidateQueries({ queryKey: ['sessions'] });
       qc.invalidateQueries({ queryKey: ['summary'] });
+    },
+  });
+}
+
+/**
+ * Not queued: the app must know the reset happened before it sends the user back through
+ * first-run setup, and cached data from before it is dropped rather than shown.
+ */
+export function useResetData() {
+  const qc = useQueryClient();
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: (scope: ResetScope) => api<User>('/me/reset', { method: 'POST', body: { scope } }),
+    onSuccess: async (user) => {
+      await qc.resetQueries({ predicate: (q) => q.queryKey[0] !== 'me' });
+      qc.setQueryData(keys.me, user);
     },
   });
 }
