@@ -1,6 +1,7 @@
 import type { WidgetTaskHandler } from 'react-native-android-widget';
 
 import { loadTokens } from '@/auth/tokens';
+import { isFavouriteClick, LOG_FAVOURITE_ACTION, logFavourite } from './actions';
 import { renderNonbuWidget } from './NonbuWidget';
 import { fetchSnapshot, isStale, loadSnapshot, saveSnapshot, type WidgetSnapshot } from './snapshot';
 
@@ -25,8 +26,20 @@ function refreshSnapshot(): Promise<WidgetSnapshot | null> {
  * Runs headless on every widget event, including the once-a-minute tick from
  * plugins/withNonbuWidget.js. Renders from cache right away, then refetches if it's stale.
  */
-export const widgetTaskHandler: WidgetTaskHandler = async ({ widgetAction, widgetInfo, renderWidget }) => {
-  if (widgetAction === 'WIDGET_DELETED' || widgetAction === 'WIDGET_CLICK') return;
+export const widgetTaskHandler: WidgetTaskHandler = async ({
+  widgetAction,
+  widgetInfo,
+  clickAction,
+  clickActionData,
+  renderWidget,
+}) => {
+  if (widgetAction === 'WIDGET_DELETED') return;
+  if (widgetAction === 'WIDGET_CLICK') {
+    if (clickAction === LOG_FAVOURITE_ACTION && isFavouriteClick(clickActionData)) {
+      await onFavouriteClick(clickActionData.mealId, (snapshot) => renderWidget(renderNonbuWidget(snapshot, true, widgetInfo)));
+    }
+    return;
+  }
 
   if (!(await loadTokens())) {
     renderWidget(renderNonbuWidget(null, false, widgetInfo));
@@ -40,3 +53,15 @@ export const widgetTaskHandler: WidgetTaskHandler = async ({ widgetAction, widge
   const fresh = await refreshSnapshot();
   if (fresh) renderWidget(renderNonbuWidget(fresh, true, widgetInfo));
 };
+
+/** Logs a favourite from the widget, then shows the result and today's new totals. */
+async function onFavouriteClick(mealId: number, render: (snapshot: WidgetSnapshot) => void): Promise<void> {
+  const text = await logFavourite(mealId);
+  const notice = { text, at: Date.now() };
+  // Fetched afresh rather than through refreshSnapshot: one already in flight predates the meal.
+  const snapshot = await fetchSnapshot().catch(() => loadSnapshot().catch(() => null));
+  if (!snapshot) return;
+  const shown = { ...snapshot, notice };
+  await saveSnapshot(shown);
+  render(shown);
+}

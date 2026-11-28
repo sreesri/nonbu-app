@@ -7,8 +7,9 @@ import { nextMealAt, windowClosed } from '@/lib/fastClock';
 import { formatKcal, formatWhen, todayKey } from '@/lib/format';
 import { DEFAULT_FAST_HOURS } from '@/lib/goals';
 import { radius, spacing, themes, type Theme } from '@/lib/theme';
+import { LOG_FAVOURITE_ACTION, type FavouriteClick } from './actions';
 import { ChronometerWidget } from './ChronometerWidget';
-import type { WidgetSnapshot } from './snapshot';
+import { currentNotice, type WidgetFavourite, type WidgetSnapshot } from './snapshot';
 
 /** Must match the widget `name` in app.json's withNonbuWidget plugin config. */
 export const WIDGET_NAME = 'NonbuWidget';
@@ -18,6 +19,10 @@ const PLACEHOLDER = '–';
 const LOG_MEAL_URI = 'nonbu://meal/new';
 const PADDING = spacing.lg;
 const SECTION_GAP = spacing.lg;
+/** Height of the favourites row, and the widget height (dp) from which it's shown. */
+const FAVOURITES_HEIGHT = 36;
+const MIN_HEIGHT_FOR_FAVOURITES = 170;
+const FAVOURITE_TEXT_SIZE = 13;
 
 // Rough text metrics for fitting the big value to the space the widget actually has.
 /** Rendered line height relative to font size. */
@@ -78,7 +83,14 @@ function metricsFor(size: WidgetSize): Metrics {
   };
 }
 
-type Props = { snapshot: WidgetSnapshot | null; signedIn: boolean; now: number; m: Metrics; t: Theme };
+type Props = {
+  snapshot: WidgetSnapshot | null;
+  signedIn: boolean;
+  favourites: WidgetFavourite[];
+  now: number;
+  m: Metrics;
+  t: Theme;
+};
 
 /** The widget in both color schemes, sized for `size`; Android picks a scheme from the system setting. */
 export function renderNonbuWidget(
@@ -87,14 +99,18 @@ export function renderNonbuWidget(
   size: WidgetSize,
 ): WidgetRepresentation {
   const now = Date.now();
-  const m = metricsFor(size);
+  const favourites = snapshot?.favourites?.length && size.height >= MIN_HEIGHT_FOR_FAVOURITES ? snapshot.favourites : [];
+  // The stats fit into what the favourites row leaves.
+  const m = metricsFor(favourites.length ? { ...size, height: size.height - FAVOURITES_HEIGHT - SECTION_GAP } : size);
+  const props = { snapshot, signedIn, favourites, now, m };
   return {
-    light: <NonbuWidget snapshot={snapshot} signedIn={signedIn} now={now} m={m} t={themes.light} />,
-    dark: <NonbuWidget snapshot={snapshot} signedIn={signedIn} now={now} m={m} t={themes.dark} />,
+    light: <NonbuWidget {...props} t={themes.light} />,
+    dark: <NonbuWidget {...props} t={themes.dark} />,
   };
 }
 
-function NonbuWidget({ snapshot, signedIn, now, m, t }: Props) {
+function NonbuWidget({ snapshot, signedIn, favourites, now, m, t }: Props) {
+  const notice = snapshot ? currentNotice(snapshot, now) : null;
   return (
     <FlexWidget
       clickAction="OPEN_APP"
@@ -102,22 +118,73 @@ function NonbuWidget({ snapshot, signedIn, now, m, t }: Props) {
       style={{
         width: 'match_parent',
         height: 'match_parent',
-        flexDirection: m.layout === 'columns' ? 'row' : 'column',
+        flexDirection: 'column',
         flexGap: SECTION_GAP,
         padding: PADDING,
         borderRadius: radius.lg,
         backgroundColor: color(t.surface),
       }}
     >
-      {/* The widget renderer doesn't support fragments, hence one condition per child. */}
-      {snapshot ? <SessionSection snapshot={snapshot} now={now} m={m} t={t} /> : null}
-      {snapshot ? <CaloriesSection snapshot={snapshot} m={m} t={t} /> : null}
-      {snapshot ? null : (
-        <TextWidget
-          text={signedIn ? 'Tap to open Nonbu and load today' : 'Open Nonbu to sign in'}
-          style={{ fontSize: m.small, color: color(t.textMuted) }}
-        />
-      )}
+      <FlexWidget
+        style={{
+          width: 'match_parent',
+          height: 0,
+          flex: 1,
+          flexDirection: m.layout === 'columns' ? 'row' : 'column',
+          flexGap: SECTION_GAP,
+        }}
+      >
+        {/* The widget renderer doesn't support fragments, hence one condition per child. */}
+        {snapshot ? <SessionSection snapshot={snapshot} now={now} m={m} t={t} /> : null}
+        {snapshot ? <CaloriesSection snapshot={snapshot} m={m} t={t} /> : null}
+        {snapshot ? null : (
+          <TextWidget
+            text={signedIn ? 'Tap to open Nonbu and load today' : 'Open Nonbu to sign in'}
+            style={{ fontSize: m.small, color: color(t.textMuted) }}
+          />
+        )}
+      </FlexWidget>
+      {favourites.length ? <FavouritesRow favourites={favourites} notice={notice} t={t} /> : null}
+    </FlexWidget>
+  );
+}
+
+/** One tap on a favourite logs it again, now; a note replaces the row for a few minutes after. */
+function FavouritesRow({ favourites, notice, t }: { favourites: WidgetFavourite[]; notice: string | null; t: Theme }) {
+  const rowStyle = { width: 'match_parent' as const, height: FAVOURITES_HEIGHT, flexDirection: 'row' as const, flexGap: spacing.sm };
+  if (notice) {
+    return (
+      <FlexWidget style={{ ...rowStyle, alignItems: 'center' }}>
+        <TextWidget text={notice} maxLines={1} truncate="END" style={{ fontSize: FAVOURITE_TEXT_SIZE, color: color(t.textMuted) }} />
+      </FlexWidget>
+    );
+  }
+  return (
+    <FlexWidget style={rowStyle}>
+      {favourites.map((f) => (
+        <FlexWidget
+          key={f.id}
+          clickAction={LOG_FAVOURITE_ACTION}
+          clickActionData={{ mealId: f.id } satisfies FavouriteClick}
+          accessibilityLabel={`Log ${f.title} now`}
+          style={{
+            width: 0,
+            flex: 1,
+            height: 'match_parent',
+            justifyContent: 'center',
+            paddingHorizontal: spacing.sm,
+            borderRadius: radius.sm,
+            backgroundColor: color(t.surfaceMuted),
+          }}
+        >
+          <TextWidget
+            text={`+ ${f.title} · ${formatKcal(f.kcal)}`}
+            maxLines={1}
+            truncate="END"
+            style={{ fontSize: FAVOURITE_TEXT_SIZE, fontWeight: '600', color: color(t.text) }}
+          />
+        </FlexWidget>
+      ))}
     </FlexWidget>
   );
 }
@@ -152,10 +219,12 @@ function SessionSection({ snapshot, now, m, t }: SectionProps & { snapshot: Widg
   const detail = isFast
     ? over
       ? `${session.target_hours}h goal reached`
-      : `left of ${session.target_hours}h fast`
+      : `eat at ${formatWhen(endMs, now)}`
     : over
       ? 'Window closed'
-      : `left of ${session.target_hours}h window`;
+      : lastMealMs != null
+        ? `last ate ${formatWhen(lastMealMs, now)}`
+        : `left of ${session.target_hours}h window`;
   const barColor = isFast ? t.fasting : t.eating;
   return (
     <Section

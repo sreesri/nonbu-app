@@ -6,16 +6,11 @@ import { useFavouriteMeals, useSaveMeal } from '@/api/hooks';
 import type { Meal } from '@/api/types';
 import { isUnsynced } from '@/api/writes';
 import { formatKcal, formatTime } from '@/lib/format';
-import { guessMealType } from '@/lib/nutrition';
+import { mealAgain, mealTitle } from '@/lib/nutrition';
 import { radius, spacing, useTheme } from '@/lib/theme';
 import { Body, Card, Label, Row } from './ui';
 
 const TILE_WIDTH = 140;
-
-/** A meal's own name, or what was in it. */
-export function mealTitle(meal: Pick<Meal, 'name' | 'items'>): string {
-  return meal.name ?? meal.items.map((i) => i.name).join(', ');
-}
 
 /** Star toggle for a logged meal; starred meals can be logged again from Home in one tap. */
 export function FavouriteStar({ meal }: { meal: Meal }) {
@@ -50,15 +45,7 @@ export function FavouriteMeals() {
   const logAgain = (meal: Meal) => {
     const now = new Date();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    save.mutate({
-      eaten_at: now.toISOString(),
-      meal_type: guessMealType(now),
-      name: meal.name,
-      notes: null,
-      favourite: false,
-      // Meals cached before items carried their dish have no `dish_id`.
-      items: meal.items.map((i) => ({ ...i, dish_id: i.dish_id ?? null })),
-    });
+    save.mutate(mealAgain(meal, now));
     setLogged({ title: mealTitle(meal), at: now.toISOString() });
   };
 

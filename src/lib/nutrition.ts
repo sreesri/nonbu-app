@@ -1,4 +1,4 @@
-import type { Dish, LibraryDish, MealItem, MealType, Nutrition, Totals } from '@/api/types';
+import type { Dish, LibraryDish, Meal, MealInput, MealItem, MealType, Nutrition, Totals } from '@/api/types';
 import { round } from './format';
 
 export const NUTRIENTS: (keyof Totals)[] = ['calories', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g'];
@@ -76,6 +76,24 @@ export function guessMealType(date: Date): MealType {
   if (h < 16) return 'lunch';
   if (h >= 18 && h < 23) return 'dinner';
   return 'snack';
+}
+
+/** A copy of `meal` eaten again `at`: same dishes and name, not itself a favourite. */
+export function mealAgain(meal: Meal, at: Date): MealInput {
+  return {
+    eaten_at: at.toISOString(),
+    meal_type: guessMealType(at),
+    name: meal.name,
+    notes: null,
+    favourite: false,
+    // Meals cached before items carried their dish have no `dish_id`.
+    items: meal.items.map((i) => ({ ...i, dish_id: i.dish_id ?? null })),
+  };
+}
+
+/** A meal's own name, or what was in it. */
+export function mealTitle(meal: Pick<Meal, 'name' | 'items'>): string {
+  return meal.name ?? meal.items.map((i) => i.name).join(', ');
 }
 
 /** "2 pc", "250 g", or "" when the serving size isn't set. */
