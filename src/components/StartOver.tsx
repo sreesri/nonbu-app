@@ -18,7 +18,7 @@ const CONFIRM: Record<ResetScope, { title: string; message: string; action: stri
 };
 
 /** Asks before resetting; on success the app sends the user through first-run setup again. */
-export function useConfirmReset() {
+function useConfirmReset() {
   const reset = useResetData();
   const confirm = (scope: ResetScope) => {
     const c = CONFIRM[scope];
