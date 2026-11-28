@@ -106,6 +106,16 @@ export function useMeal(id: number) {
   });
 }
 
+/** The most recently eaten meal, or null: the fasting clock runs from it. */
+export function useLatestMeal() {
+  return useQuery({ queryKey: keys.latestMeal, queryFn: () => api<Meal | null>('/meals/latest') });
+}
+
+/** Starred meals, most recently eaten first. */
+export function useFavouriteMeals() {
+  return useQuery({ queryKey: keys.favouriteMeals, queryFn: () => api<Meal[]>('/meals/favourites') });
+}
+
 export function useSaveMeal() {
   return useMutation<Meal, Error, SaveMealVars>({ mutationKey: writeKeys.saveMeal });
 }

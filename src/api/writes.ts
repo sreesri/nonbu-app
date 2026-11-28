@@ -1,5 +1,6 @@
 import type { MutationMeta, QueryClient } from '@tanstack/react-query';
 
+import { sessionAfterMeal } from '@/lib/fastClock';
 import { toDateKey } from '@/lib/format';
 import { DEFAULT_FAST_HOURS, HOURS_PER_DAY } from '@/lib/goals';
 import { ApiError, api } from './client';
@@ -52,8 +53,9 @@ const AFFECTS: Record<WriteName, CacheArea[]> = {
   switchSession: ['sessions', 'summary'],
   updateSession: ['sessions', 'summary'],
   deleteSession: ['sessions', 'summary'],
-  // The library reports how often and when each dish was eaten.
-  saveMeal: ['meals', 'summary', 'library'],
+  // The library reports how often and when each dish was eaten, and a new meal can start or
+  // end a fast.
+  saveMeal: ['meals', 'summary', 'library', 'sessions'],
   deleteMeal: ['meals', 'summary', 'library'],
   saveDish: ['library'],
   deleteDish: ['library'],
@@ -151,7 +153,12 @@ export function registerQueuedWrites(qc: QueryClient): void {
       const meal: Meal = { ...merged, id: id ?? tempId(), totals: mealTotals(merged.items) };
       addMeal(qc, meal);
       qc.setQueryData(keys.meal(meal.id), meal);
-      if (id === undefined) markEaten(qc, meal);
+      updateFavourites(qc, meal);
+      if (id === undefined) {
+        markEaten(qc, meal);
+        fitSessionToMeal(qc, meal);
+      }
+      updateLatestMeal(qc, meal);
     },
   });
 
@@ -164,6 +171,7 @@ export function registerQueuedWrites(qc: QueryClient): void {
       const meal = findCachedMeal(qc, id);
       if (meal) removeMeal(qc, meal);
       qc.removeQueries({ queryKey: keys.meal(id), exact: true });
+      qc.setQueryData<Meal[]>(keys.favouriteMeals, (list) => list?.filter((m) => m.id !== id));
     },
   });
 
@@ -287,8 +295,43 @@ const EMPTY_MEAL: MealInput = {
   name: null,
   meal_type: 'snack',
   notes: null,
+  favourite: false,
   items: [],
 };
+
+const eatenMs = (meal: Meal) => Date.parse(meal.eaten_at);
+
+/** Keeps the starred list (most recently eaten first) in step with a saved meal. */
+function updateFavourites(qc: QueryClient, meal: Meal) {
+  qc.setQueryData<Meal[]>(keys.favouriteMeals, (list) => {
+    if (!list) return list;
+    const others = list.filter((m) => m.id !== meal.id);
+    return meal.favourite ? [...others, meal].sort((a, b) => eatenMs(b) - eatenMs(a)) : others;
+  });
+}
+
+/** The fasting clock runs from the latest meal, so a new latest meal moves it at once. */
+function updateLatestMeal(qc: QueryClient, meal: Meal) {
+  if (eatenMs(meal) > Date.now()) return;
+  qc.setQueryData<Meal | null>(keys.latestMeal, (latest) =>
+    latest === undefined || (latest && latest.id !== meal.id && eatenMs(latest) > eatenMs(meal)) ? latest : meal,
+  );
+}
+
+/** Shows the fast the server will restart, end or record for a new meal. Run before the latest
+ * meal is updated, since it needs the meal before this one. */
+function fitSessionToMeal(qc: QueryClient, meal: Meal) {
+  const current = qc.getQueryData<Session | null>(keys.currentSession);
+  if (!current) return;
+  const next = sessionAfterMeal({
+    current,
+    eatenAt: meal.eaten_at,
+    previousMeal: qc.getQueryData<Meal | null>(keys.latestMeal),
+    fastHours: qc.getQueryData<User>(keys.me)?.goals.default_fast_hours ?? DEFAULT_FAST_HOURS,
+    newId: tempId(),
+  });
+  if (next !== current) qc.setQueryData(keys.currentSession, next);
+}
 
 /** Moves a new meal's dishes up the suggestions now, rather than once the server has it. */
 function markEaten(qc: QueryClient, meal: Meal) {
@@ -335,6 +378,9 @@ const dayOf = (meal: Meal) => toDateKey(new Date(meal.eaten_at));
 function findCachedMeal(qc: QueryClient, id: number): Meal | undefined {
   const direct = qc.getQueryData<Meal>(keys.meal(id));
   if (direct) return direct;
+  // Favourites can be toggled from lists that aren't a day's meals.
+  const favourite = qc.getQueryData<Meal[]>(keys.favouriteMeals)?.find((m) => m.id === id);
+  if (favourite) return favourite;
   for (const [, list] of qc.getQueriesData<Meal[]>({ queryKey: keys.mealDays })) {
     const meal = list?.find((m) => m.id === id);
     if (meal) return meal;

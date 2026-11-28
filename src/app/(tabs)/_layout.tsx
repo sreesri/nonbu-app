@@ -2,7 +2,9 @@ import { Tabs } from 'expo-router';
 import { useEffect } from 'react';
 import { Text, type ColorValue } from 'react-native';
 
-import { useCurrentSession } from '@/api/hooks';
+import { useCurrentSession, useLatestMeal, useMe } from '@/api/hooks';
+import { lastMealInWindow } from '@/lib/fastClock';
+import { DEFAULT_FAST_HOURS } from '@/lib/goals';
 import { syncSessionNotification } from '@/lib/notifications';
 import { useTheme } from '@/lib/theme';
 
@@ -14,12 +16,15 @@ const icon = (glyph: string) =>
 export default function TabsLayout() {
   const t = useTheme();
   const current = useCurrentSession();
+  const latestMeal = useLatestMeal();
+  const fastHours = useMe().data?.goals.default_fast_hours ?? DEFAULT_FAST_HOURS;
+  const lastMealMs = lastMealInWindow(current.data, latestMeal.data);
 
   // Lives here rather than in one screen because a session can be switched from Home or Fast.
   // Best-effort: a missing permission or scheduling failure must not break the app.
   useEffect(() => {
-    if (current.isSuccess) syncSessionNotification(current.data).catch(() => {});
-  }, [current.isSuccess, current.data]);
+    if (current.isSuccess) syncSessionNotification(current.data, lastMealMs, fastHours).catch(() => {});
+  }, [current.isSuccess, current.data, lastMealMs, fastHours]);
 
   return (
     <Tabs

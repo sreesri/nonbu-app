@@ -9,6 +9,8 @@ export const keys = {
   mealDays: ['meals', 'day'] as const,
   meals: (date: string) => ['meals', 'day', date] as const,
   meal: (id: number) => ['meals', 'entry', id] as const,
+  latestMeal: ['meals', 'latest'] as const,
+  favouriteMeals: ['meals', 'favourites'] as const,
   dishes: ['library', 'dishes'] as const,
   savedMeals: ['library', 'meals'] as const,
   daily: (date: string) => ['summary', 'daily', date] as const,

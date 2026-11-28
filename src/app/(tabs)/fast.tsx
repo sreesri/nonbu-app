@@ -2,13 +2,14 @@ import { isSameDay } from 'date-fns';
 import { useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 
-import { useCurrentSession, useMe, useSessions, useUpdateSession } from '@/api/hooks';
+import { useCurrentSession, useLatestMeal, useMe, useSessions, useUpdateSession } from '@/api/hooks';
 import type { Session } from '@/api/types';
 import { isUnsynced } from '@/api/writes';
 import { DateTimeSheet } from '@/components/DateTimeSheet';
 import { FastControls, SessionPreview } from '@/components/FastControls';
 import { ProgressRing } from '@/components/ProgressRing';
 import { Body, Button, Card, Chip, ErrorText, Label, Loading, Row, Screen, Title } from '@/components/ui';
+import { lastMealInWindow } from '@/lib/fastClock';
 import { formatDateTime, formatDuration, formatHours, formatTime, shiftDateKey, todayKey } from '@/lib/format';
 import { DEFAULT_FAST_HOURS } from '@/lib/goals';
 import { spacing, useTheme } from '@/lib/theme';
@@ -89,6 +90,7 @@ export default function FastScreen() {
   const t = useTheme();
   const me = useMe();
   const current = useCurrentSession();
+  const latestMeal = useLatestMeal();
   const today = todayKey();
   const recent = useSessions(shiftDateKey(today, -6), today, 'fast');
 
@@ -125,7 +127,11 @@ export default function FastScreen() {
               </Row>
             </View>
           )}
-          <FastControls session={session} targetHours={selectedTarget} />
+          <FastControls
+            session={session}
+            targetHours={selectedTarget}
+            startFrom={lastMealInWindow(session, latestMeal.data)}
+          />
         </Card>
       )}
 

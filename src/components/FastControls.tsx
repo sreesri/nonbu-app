@@ -46,15 +46,18 @@ export function SessionPreview({
  * it at an earlier time. Ending a fast before its goal asks for confirmation first.
  * With `alwaysPickTime`, the main button opens the time picker (preset to now) instead.
  * The time picker also logs the meal that breaks the fast, or the last one before it.
+ * `startFrom` (ms) starts the fast from an earlier time, e.g. the last meal, instead of now.
  */
 export function FastControls({
   session,
   targetHours,
   alwaysPickTime = false,
+  startFrom,
 }: {
   session: Session | null | undefined;
   targetHours: number;
   alwaysPickTime?: boolean;
+  startFrom?: number | null;
 }) {
   const switchSession = useSwitchSession();
   const saveMeal = useSaveMeal();
@@ -62,6 +65,8 @@ export function FastControls({
   const [pickerOpenedAt, setPickerOpenedAt] = useState<Date | null>(null);
   const [mealItems, setMealItems] = useState<MealItem[]>([]);
   const fasting = session?.kind === 'fast';
+  const earliest = session ? new Date(session.started_at).getTime() + MIN_SWITCH_GAP_MS : -Infinity;
+  const startAt = !fasting && startFrom != null ? new Date(Math.max(startFrom, earliest)) : null;
 
   const startFast = (at?: Date) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -91,6 +96,9 @@ export function FastControls({
     setPickerOpenedAt(new Date());
   };
 
+  // The switch goes first: the server fits the fast to a meal logged after it starts or ends,
+  // and a meal at the same instant as the switch leaves it alone.
+
   const logMeal = (at: Date) => {
     if (!mealItems.length) return;
     saveMeal.mutate({
@@ -101,7 +109,11 @@ export function FastControls({
       items: mealItems,
     });
   };
-  const title = fasting ? 'End fast' : `Start ${targetHours}h fast`;
+  const title = fasting
+    ? 'End fast'
+    : startAt
+      ? `Start fast from ${formatTime(startAt.toISOString())}`
+      : `Start ${targetHours}h fast`;
 
   return (
     <>
@@ -109,7 +121,7 @@ export function FastControls({
         <Button title={title} onPress={openPicker} />
       ) : (
         <Row>
-          <Button title={title} onPress={fasting ? onEndNow : () => startFast()} style={{ flex: 2 }} />
+          <Button title={title} onPress={fasting ? onEndNow : () => startFast(startAt ?? undefined)} style={{ flex: 2 }} />
           <Button title="Pick time" variant="secondary" onPress={openPicker} style={{ flex: 1 }} />
         </Row>
       )}
@@ -117,7 +129,7 @@ export function FastControls({
         visible={pickerOpenedAt !== null}
         title={fasting ? 'Fast ended' : 'Fast started'}
         subtitle={fasting ? 'When did you break your fast?' : 'When did you start fasting?'}
-        value={pickerOpenedAt ?? new Date()}
+        value={startAt ?? pickerOpenedAt ?? new Date()}
         minimumDate={session ? new Date(new Date(session.started_at).getTime() + MIN_SWITCH_GAP_MS) : undefined}
         maximumDate={pickerOpenedAt ?? undefined}
         describe={(at) =>
@@ -135,9 +147,9 @@ export function FastControls({
         onCancel={() => setPickerOpenedAt(null)}
         onSave={(at) => {
           setPickerOpenedAt(null);
-          logMeal(at);
           if (fasting) endFast(at);
           else startFast(at);
+          logMeal(at);
         }}
       >
         <View style={{ gap: spacing.sm }}>

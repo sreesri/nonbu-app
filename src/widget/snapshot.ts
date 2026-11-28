@@ -1,7 +1,8 @@
 import * as SecureStore from 'expo-secure-store';
 
 import { api } from '@/api/client';
-import type { DailySummary, Session } from '@/api/types';
+import type { DailySummary, Meal, Session } from '@/api/types';
+import { lastMealInWindow } from '@/lib/fastClock';
 import { todayKey } from '@/lib/format';
 
 const SNAPSHOT_KEY = 'nonbu.widgetSnapshot';
@@ -19,15 +20,21 @@ export type WidgetSnapshot = {
   date: string;
   calories: number;
   calorieGoal: number | null;
+  /** The open eating window's last meal (ms), from which the next fast counts. Optional
+   * because snapshots cached before it was added don't have it. */
+  lastMealMs?: number | null;
+  fastHours?: number;
   savedAt: number;
 };
 
-export function snapshotFrom(session: Session | null, summary: DailySummary): WidgetSnapshot {
+export function snapshotFrom(session: Session | null, summary: DailySummary, latestMeal: Meal | null): WidgetSnapshot {
   return {
     session: session && { kind: session.kind, started_at: session.started_at, target_hours: session.target_hours },
     date: summary.date,
     calories: summary.totals.calories,
     calorieGoal: summary.goals.daily_calories,
+    lastMealMs: lastMealInWindow(session, latestMeal),
+    fastHours: summary.goals.default_fast_hours,
     savedAt: Date.now(),
   };
 }
@@ -38,11 +45,12 @@ export function isStale(snapshot: WidgetSnapshot, now: number): boolean {
 }
 
 export async function fetchSnapshot(): Promise<WidgetSnapshot> {
-  const [session, summary] = await Promise.all([
+  const [session, summary, latestMeal] = await Promise.all([
     api<Session | null>('/sessions/current'),
     api<DailySummary>('/summary/daily', { query: { date: todayKey() } }),
+    api<Meal | null>('/meals/latest'),
   ]);
-  return snapshotFrom(session, summary);
+  return snapshotFrom(session, summary, latestMeal);
 }
 
 export async function loadSnapshot(): Promise<WidgetSnapshot | null> {

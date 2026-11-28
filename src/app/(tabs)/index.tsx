@@ -1,14 +1,18 @@
 import { router } from 'expo-router';
-import { format } from 'date-fns';
+import { format, startOfDay } from 'date-fns';
 import { RefreshControl, Text, View } from 'react-native';
 
-import { useCurrentSession, useDailySummary, useMe, useSessions } from '@/api/hooks';
-import type { Session } from '@/api/types';
+import { useCurrentSession, useDailySummary, useLatestMeal, useMe, useSessions, useStreak } from '@/api/hooks';
+import type { DailySummary, Session } from '@/api/types';
 import { AnimatedProgressBar } from '@/components/AnimatedProgressBar';
 import { FastControls } from '@/components/FastControls';
+import { FavouriteMeals } from '@/components/FavouriteMeals';
+import { LastMealClock, LastMealNote } from '@/components/LastMealClock';
+import { TodayChecklist, type ChecklistItem } from '@/components/TodayChecklist';
 import { TodayStrip } from '@/components/TodayStrip';
 import { Body, Button, Card, ErrorText, Label, Loading, QueryFallback, Row, Screen, Title } from '@/components/ui';
-import { formatDuration, formatKcal, toDateKey } from '@/lib/format';
+import { lastMealInWindow, windowClosed } from '@/lib/fastClock';
+import { formatDuration, formatHours, formatKcal, round, toDateKey } from '@/lib/format';
 import { DEFAULT_FAST_HOURS } from '@/lib/goals';
 import { spacing, useTheme } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
@@ -22,6 +26,43 @@ function greeting(hour: number): string {
 const shortDateTime = (ms: number) => format(ms, 'EEE h:mm a');
 
 const MINUTE_MS = 60_000;
+const HOUR_MS = 3600_000;
+
+/** A fast reached its goal today: one that ended today, or the open one. */
+function fastGoalReachedToday(sessions: Session[], current: Session | null | undefined, now: number): boolean {
+  const dayStart = startOfDay(now).getTime();
+  const reached = (s: Session, end: number) => end - new Date(s.started_at).getTime() >= s.target_hours * HOUR_MS;
+  if (current?.kind === 'fast' && reached(current, now)) return true;
+  return sessions.some((s) => {
+    if (s.kind !== 'fast' || !s.ended_at) return false;
+    const end = new Date(s.ended_at).getTime();
+    return end >= dayStart && reached(s, end);
+  });
+}
+
+function checklist(summary: DailySummary | undefined, fastDone: boolean, fastHours: number): ChecklistItem[] {
+  const items: ChecklistItem[] = [
+    { label: `Hit your ${formatHours(fastHours)} fast`, detail: fastDone ? 'Done' : 'Not yet', done: fastDone },
+  ];
+  if (!summary) return items;
+  const { totals, goals, entry_count } = summary;
+  items.push({ label: 'Log what you eat', detail: `${entry_count} logged`, done: entry_count > 0 });
+  if (goals.protein_g) {
+    items.push({
+      label: 'Protein goal',
+      detail: `${round(totals.protein_g)} / ${round(goals.protein_g)} g`,
+      done: totals.protein_g >= goals.protein_g,
+    });
+  }
+  if (goals.daily_calories) {
+    items.push({
+      label: 'Within calories',
+      detail: `${formatKcal(totals.calories)} / ${formatKcal(goals.daily_calories)}`,
+      done: entry_count > 0 && totals.calories <= goals.daily_calories,
+    });
+  }
+  return items;
+}
 
 function Greeting({ firstName, now }: { firstName: string | undefined; now: number }) {
   return (
@@ -85,7 +126,7 @@ function PhaseTimes({ session }: { session: Session }) {
     <Row style={{ justifyContent: 'space-between' }}>
       <Body muted style={{ fontSize: 13 }}>Started {shortDateTime(startMs)}</Body>
       <Body muted style={{ fontSize: 13 }}>
-        {session.kind === 'fast' ? 'Goal' : 'Closes'} {shortDateTime(endMs)}
+        {session.kind === 'fast' ? 'Eat again' : 'Closes'} {shortDateTime(endMs)}
       </Body>
     </Row>
   );
@@ -100,19 +141,20 @@ export default function HomeScreen() {
   const current = useCurrentSession();
   const todaySessions = useSessions(today, today);
   const summary = useDailySummary(today);
+  const latestMeal = useLatestMeal();
+  const streak = useStreak();
 
   const session = current.data;
   const s = summary.data;
   const firstName = me.data?.name?.split(' ')[0];
   const defaultTarget = me.data?.goals.default_fast_hours ?? DEFAULT_FAST_HOURS;
+  const lastMealMs = lastMealInWindow(session, latestMeal.data);
+  // Once the window has closed, the fast that matters is the one counting from the last meal.
+  const fastingSinceMeal = session && lastMealMs !== null && windowClosed(session, minute);
 
-  const refreshing = me.isRefetching || current.isRefetching || todaySessions.isRefetching || summary.isRefetching;
-  const refresh = () => {
-    me.refetch();
-    current.refetch();
-    todaySessions.refetch();
-    summary.refetch();
-  };
+  const queries = [me, current, todaySessions, summary, latestMeal, streak];
+  const refreshing = queries.some((q) => q.isRefetching);
+  const refresh = () => queries.forEach((q) => q.refetch());
 
   return (
     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
@@ -123,14 +165,21 @@ export default function HomeScreen() {
           <Loading />
         ) : session ? (
           <>
-            <PhaseTimer session={session} />
+            {fastingSinceMeal ? (
+              <LastMealClock lastMealMs={lastMealMs} fastHours={defaultTarget} />
+            ) : (
+              <PhaseTimer session={session} />
+            )}
             <TodayStrip
               sessions={todaySessions.data ?? []}
               current={session}
               fastHours={defaultTarget}
               now={minute}
             />
-            <PhaseTimes session={session} />
+            {fastingSinceMeal ? null : <PhaseTimes session={session} />}
+            {lastMealMs !== null && !fastingSinceMeal ? (
+              <LastMealNote lastMealMs={lastMealMs} fastHours={defaultTarget} now={minute} />
+            ) : null}
           </>
         ) : (
           <View style={{ gap: spacing.xs }}>
@@ -138,8 +187,12 @@ export default function HomeScreen() {
             <Body muted>No fasts yet. Start one to see your timer here.</Body>
           </View>
         )}
-        {current.isSuccess ? <FastControls session={session} targetHours={defaultTarget} alwaysPickTime /> : null}
+        {current.isSuccess ? (
+          <FastControls session={session} targetHours={defaultTarget} startFrom={lastMealMs} alwaysPickTime />
+        ) : null}
       </Card>
+
+      <FavouriteMeals />
 
       <Card>
         <Label muted>Calories today</Label>
@@ -186,6 +239,11 @@ export default function HomeScreen() {
           />
         </Row>
       </Card>
+
+      <TodayChecklist
+        items={checklist(s, fastGoalReachedToday(todaySessions.data ?? [], session, minute), defaultTarget)}
+        streakDays={streak.data?.days}
+      />
 
       <ErrorText error={me.error ?? current.error} />
     </Screen>

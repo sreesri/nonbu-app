@@ -3,7 +3,9 @@
 import type { ReactElement } from 'react';
 import { FlexWidget, TextWidget, type ColorProp, type WidgetRepresentation } from 'react-native-android-widget';
 
-import { formatKcal, todayKey } from '@/lib/format';
+import { nextMealAt, windowClosed } from '@/lib/fastClock';
+import { formatKcal, formatWhen, todayKey } from '@/lib/format';
+import { DEFAULT_FAST_HOURS } from '@/lib/goals';
 import { radius, spacing, themes, type Theme } from '@/lib/theme';
 import { ChronometerWidget } from './ChronometerWidget';
 import type { WidgetSnapshot } from './snapshot';
@@ -12,6 +14,8 @@ import type { WidgetSnapshot } from './snapshot';
 export const WIDGET_NAME = 'NonbuWidget';
 
 const PLACEHOLDER = '–';
+/** Deep link to the Log meal screen (the app's `scheme` is in app.json). */
+const LOG_MEAL_URI = 'nonbu://meal/new';
 const PADDING = spacing.lg;
 const SECTION_GAP = spacing.lg;
 
@@ -106,7 +110,7 @@ function NonbuWidget({ snapshot, signedIn, now, m, t }: Props) {
       }}
     >
       {/* The widget renderer doesn't support fragments, hence one condition per child. */}
-      {snapshot ? <SessionSection session={snapshot.session} now={now} m={m} t={t} /> : null}
+      {snapshot ? <SessionSection snapshot={snapshot} now={now} m={m} t={t} /> : null}
       {snapshot ? <CaloriesSection snapshot={snapshot} m={m} t={t} /> : null}
       {snapshot ? null : (
         <TextWidget
@@ -120,7 +124,8 @@ function NonbuWidget({ snapshot, signedIn, now, m, t }: Props) {
 
 type SectionProps = { m: Metrics; t: Theme };
 
-function SessionSection({ session, now, m, t }: SectionProps & { session: WidgetSnapshot['session']; now: number }) {
+function SessionSection({ snapshot, now, m, t }: SectionProps & { snapshot: WidgetSnapshot; now: number }) {
+  const { session, lastMealMs } = snapshot;
   if (!session) {
     return (
       <Section
@@ -134,6 +139,9 @@ function SessionSection({ session, now, m, t }: SectionProps & { session: Widget
         t={t}
       />
     );
+  }
+  if (lastMealMs != null && windowClosed(session, now)) {
+    return <SinceLastMealSection lastMealMs={lastMealMs} fastHours={snapshot.fastHours ?? DEFAULT_FAST_HOURS} now={now} m={m} t={t} />;
   }
   const isFast = session.kind === 'fast';
   const startMs = new Date(session.started_at).getTime();
@@ -170,6 +178,37 @@ function SessionSection({ session, now, m, t }: SectionProps & { session: Widget
   );
 }
 
+/** After the eating window closes, the fast is counted from the last meal. */
+function SinceLastMealSection({
+  lastMealMs,
+  fastHours,
+  now,
+  m,
+  t,
+}: SectionProps & { lastMealMs: number; fastHours: number; now: number }) {
+  const eatAt = nextMealAt(lastMealMs, fastHours);
+  const over = now >= eatAt;
+  return (
+    <Section
+      label="Fasting"
+      labelColor={t.fasting}
+      value={
+        <ChronometerWidget
+          base={eatAt}
+          countDown={!over}
+          prefix={over ? '+' : ''}
+          style={{ fontSize: m.value, color: color(t.text) }}
+        />
+      }
+      detail={over ? 'You can eat now' : `eat at ${formatWhen(eatAt, now)}`}
+      progress={(now - lastMealMs) / (eatAt - lastMealMs)}
+      barColor={t.fasting}
+      m={m}
+      t={t}
+    />
+  );
+}
+
 function CaloriesSection({ snapshot, m, t }: SectionProps & { snapshot: WidgetSnapshot }) {
   // Nothing logged yet today if the cached totals are from an earlier day.
   const eaten = snapshot.date === todayKey() ? snapshot.calories : 0;
@@ -183,6 +222,8 @@ function CaloriesSection({ snapshot, m, t }: SectionProps & { snapshot: WidgetSn
       detail={goal == null ? 'kcal today' : over ? `${formatKcal(eaten - goal)} kcal over` : `of ${formatKcal(goal)} kcal`}
       progress={goal ? eaten / goal : 0}
       barColor={over ? t.progress.over : t.progress.fill}
+      clickUri={LOG_MEAL_URI}
+      clickLabel="Log a meal"
       m={m}
       t={t}
     />
@@ -197,13 +238,16 @@ type SectionContentProps = SectionProps & {
   detail: string;
   progress: number;
   barColor: string;
+  /** Deep link opened by tapping this section, instead of opening the app's home screen. */
+  clickUri?: string;
+  clickLabel?: string;
 };
 
 /**
  * One stat, spread over its share of the widget: label and value at the top, progress at the
  * bottom. Side by side the detail sits above the bar; stacked it shares the label's line.
  */
-function Section({ label, labelColor, value, detail, progress, barColor, m, t }: SectionContentProps) {
+function Section({ label, labelColor, value, detail, progress, barColor, clickUri, clickLabel, m, t }: SectionContentProps) {
   const labelText = (
     <TextWidget text={label.toUpperCase()} style={{ fontSize: m.small, fontWeight: '600', color: color(labelColor) }} />
   );
@@ -213,10 +257,13 @@ function Section({ label, labelColor, value, detail, progress, barColor, m, t }:
   const bar = <ProgressBar progress={progress} fill={barColor} track={t.progress.track} height={m.bar} />;
   // Zero size plus an equal weight gives the two sections exactly half the space each.
   const share = m.layout === 'columns' ? { width: 0, height: 'match_parent' as const } : { width: 'match_parent' as const, height: 0 };
+  const click = clickUri
+    ? { clickAction: 'OPEN_URI', clickActionData: { uri: clickUri }, accessibilityLabel: clickLabel }
+    : {};
 
   if (m.layout === 'columns') {
     return (
-      <FlexWidget style={{ ...share, flex: 1, flexDirection: 'column', justifyContent: 'space-between' }}>
+      <FlexWidget {...click} style={{ ...share, flex: 1, flexDirection: 'column', justifyContent: 'space-between' }}>
         <FlexWidget style={{ flexDirection: 'column', flexGap: spacing.xs }}>
           {labelText}
           {value}
@@ -229,7 +276,7 @@ function Section({ label, labelColor, value, detail, progress, barColor, m, t }:
     );
   }
   return (
-    <FlexWidget style={{ ...share, flex: 1, flexDirection: 'column', justifyContent: 'space-between' }}>
+    <FlexWidget {...click} style={{ ...share, flex: 1, flexDirection: 'column', justifyContent: 'space-between' }}>
       <FlexWidget style={{ width: 'match_parent', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         {labelText}
         {detailText}

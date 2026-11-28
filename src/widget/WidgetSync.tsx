@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-import { useCurrentSession, useDailySummary } from '@/api/hooks';
+import { useCurrentSession, useDailySummary, useLatestMeal } from '@/api/hooks';
 import { todayKey } from '@/lib/format';
 import { snapshotFrom } from './snapshot';
 import { pushWidget } from './sync';
@@ -12,12 +12,13 @@ import { pushWidget } from './sync';
 export function WidgetSync() {
   const session = useCurrentSession();
   const summary = useDailySummary(todayKey());
+  const latestMeal = useLatestMeal();
 
   useEffect(() => {
-    if (session.data === undefined || summary.data === undefined) return;
+    if (session.data === undefined || summary.data === undefined || latestMeal.data === undefined) return;
     // Best-effort: the widget refetches on its own when its cache goes stale.
-    pushWidget(snapshotFrom(session.data, summary.data)).catch(() => {});
-  }, [session.data, summary.data]);
+    pushWidget(snapshotFrom(session.data, summary.data, latestMeal.data)).catch(() => {});
+  }, [session.data, summary.data, latestMeal.data]);
 
   return null;
 }

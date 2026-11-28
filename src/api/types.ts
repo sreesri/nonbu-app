@@ -117,6 +117,9 @@ export type Meal = {
   name: string | null;
   meal_type: MealType;
   notes: string | null;
+  /** Offered on Home to log again in one tap. Optional because caches saved before the server
+   * reported it don't have it. */
+  favourite?: boolean;
   items: MealItem[];
   /** Sum of the items' nutrition times their servings. Read-only. */
   totals: Totals;

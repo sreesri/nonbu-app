@@ -5,6 +5,7 @@ import { Pressable, RefreshControl, View } from 'react-native';
 import { useDailySummary, useMealsDay } from '@/api/hooks';
 import type { Meal } from '@/api/types';
 import { isUnsynced } from '@/api/writes';
+import { FavouriteStar } from '@/components/FavouriteMeals';
 import { MacroBar } from '@/components/MacroBar';
 import { Body, Button, Card, ErrorText, Label, QueryFallback, Row, Screen, Title } from '@/components/ui';
 import { formatDayLabel, formatHours, formatTime, round, shiftDateKey, todayKey } from '@/lib/format';
@@ -24,6 +25,7 @@ function MealCard({ meal }: { meal: Meal }) {
           </Body>
         </View>
         <Label>{round(meal.totals.calories)} kcal</Label>
+        <FavouriteStar meal={meal} />
       </Row>
       {meal.items.map((item, i) => {
         const serving = formatServing(item.quantity, item.unit);

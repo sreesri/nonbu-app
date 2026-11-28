@@ -1,4 +1,4 @@
-import { addDays, format, parseISO } from 'date-fns';
+import { addDays, format, isSameDay, parseISO } from 'date-fns';
 
 /** Local calendar date as YYYY-MM-DD (the API's `date` parameter). */
 export function toDateKey(date: Date): string {
@@ -50,4 +50,9 @@ export function formatKcal(n: number): string {
 
 export function round(n: number | null | undefined): string {
   return n == null ? '–' : String(Math.round(n));
+}
+
+/** "7:40 PM" today, otherwise with the weekday: "Fri 7:40 AM". */
+export function formatWhen(ms: number, now: number): string {
+  return format(ms, isSameDay(ms, now) ? 'h:mm a' : 'EEE h:mm a');
 }
