@@ -100,10 +100,19 @@ export function Button({
   );
 }
 
-export function Field({ label, ...props }: TextInputProps & { label: string }) {
+/**
+ * A labelled text input. It takes its content's height and doesn't stretch; in a `Row` of
+ * fields pass `containerStyle={{ flex: 1 }}` to share the width. (A default `flex: 1` collapsed
+ * its height in columns, so it overlapped what came next and pushed buttons out of touch range.)
+ */
+export function Field({
+  label,
+  containerStyle,
+  ...props
+}: TextInputProps & { label: string; containerStyle?: StyleProp<ViewStyle> }) {
   const t = useTheme();
   return (
-    <View style={{ flex: 1, gap: spacing.xs }}>
+    <View style={[{ gap: spacing.xs }, containerStyle]}>
       <Label muted>{label}</Label>
       <TextInput
         placeholderTextColor={t.input.placeholder}

@@ -11,6 +11,8 @@ import { Body, Button, Field, Row, Screen } from './ui';
 
 const NUMERIC = ['quantity', 'calories', 'protein_g', 'carbs_g', 'fat_g', 'fiber_g'] as const;
 type NumericField = (typeof NUMERIC)[number];
+/** Two fields share each row equally. */
+const HALF_WIDTH = { flex: 1 };
 
 type FormState = { name: string; unit: string } & Record<NumericField, string>;
 
@@ -78,6 +80,7 @@ export function DishForm({ dish, name, deliverTo }: { dish?: Dish; name?: string
       onChangeText={(v) => set(key, v)}
       keyboardType="decimal-pad"
       placeholder="0"
+      containerStyle={HALF_WIDTH}
     />
   );
 
@@ -88,7 +91,7 @@ export function DishForm({ dish, name, deliverTo }: { dish?: Dish; name?: string
       <Body muted>One serving</Body>
       <Row style={{ alignItems: 'flex-start' }}>
         {numberField('quantity', 'Quantity')}
-        <Field label="Unit" value={form.unit} onChangeText={(v) => set('unit', v)} placeholder="g, cup, pc" />
+        <Field label="Unit" value={form.unit} onChangeText={(v) => set('unit', v)} placeholder="g, cup, pc" containerStyle={HALF_WIDTH} />
       </Row>
       <Row style={{ alignItems: 'flex-start' }}>
         {numberField('calories', 'Calories')}
@@ -100,7 +103,7 @@ export function DishForm({ dish, name, deliverTo }: { dish?: Dish; name?: string
       </Row>
       <Row style={{ alignItems: 'flex-start' }}>
         {numberField('fiber_g', 'Fiber g')}
-        <View style={{ flex: 1 }} />
+        <View style={HALF_WIDTH} />
       </Row>
 
       <Button title={dish ? 'Save changes' : 'Add dish'} onPress={onSave} disabled={!form.name.trim()} />
