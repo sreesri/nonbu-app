@@ -110,7 +110,7 @@ function componentTokens(c: ColorTokens) {
       selectedBorder: c.primary,
     },
     input: { bg: c.surface, fg: c.text, border: c.border, placeholder: c.textMuted },
-    progress: { track: c.surfaceMuted, fill: c.primary, over: c.danger },
+    progress: { track: c.surfaceMuted, fill: c.primary, over: c.danger, marker: c.surface },
     chart: { goalLine: c.textMuted, label: c.textMuted, over: c.danger },
     banner: { bg: c.primary, fg: c.primaryText },
     sheet: { bg: c.surface, handle: c.border, scrim: c.scrim },

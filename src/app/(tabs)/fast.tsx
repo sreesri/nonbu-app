@@ -7,9 +7,11 @@ import type { Session } from '@/api/types';
 import { isUnsynced } from '@/api/writes';
 import { DateTimeSheet } from '@/components/DateTimeSheet';
 import { FastControls, SessionPreview } from '@/components/FastControls';
+import { FastingStagesCard } from '@/components/FastingStages';
 import { ProgressRing } from '@/components/ProgressRing';
 import { Body, Button, Card, Chip, ErrorText, Label, Loading, Row, Screen, Title } from '@/components/ui';
 import { lastMealInWindow } from '@/lib/fastClock';
+import { stageAt, stageMarkers } from '@/lib/fastingStages';
 import { formatDateTime, formatDuration, formatHours, formatTime, shiftDateKey, todayKey } from '@/lib/format';
 import { DEFAULT_FAST_HOURS } from '@/lib/goals';
 import { spacing, useTheme } from '@/lib/theme';
@@ -31,13 +33,25 @@ function SessionRing({ session }: { session: Session }) {
       progress={elapsed / goalMs}
       color={isFast ? t.fasting : t.eating}
       overColor={isFast ? t.eating : t.fasting}
+      markers={isFast ? stageMarkers(session.target_hours) : []}
     >
       <Label muted>{isFast ? (done ? 'Goal reached' : 'Fasting') : done ? 'Window closed' : 'Eating window'}</Label>
       <Text style={{ fontSize: 40, fontWeight: '700', color: t.text, fontVariant: ['tabular-nums'] }}>
         {formatDuration(elapsed)}
       </Text>
       <Body muted>{done ? `+${formatDuration(elapsed - goalMs)}` : `${formatDuration(goalMs - elapsed)} left`}</Body>
+      {isFast ? <StageName hours={elapsed / 3600_000} /> : null}
     </ProgressRing>
+  );
+}
+
+function StageName({ hours }: { hours: number }) {
+  const t = useTheme();
+  const { stage } = stageAt(hours);
+  return (
+    <Text style={{ marginTop: spacing.xs, color: t.text, fontWeight: '600' }}>
+      {stage.icon} {stage.name}
+    </Text>
   );
 }
 
@@ -136,6 +150,8 @@ export default function FastScreen() {
       )}
 
       <ErrorText error={current.error} />
+
+      {fasting && session ? <FastingStagesCard startMs={new Date(session.started_at).getTime()} /> : null}
 
       <Card>
         <Label muted>Last 7 days</Label>

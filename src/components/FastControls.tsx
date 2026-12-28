@@ -8,6 +8,7 @@ import { formatHours, formatTime } from '@/lib/format';
 import { guessMealType } from '@/lib/nutrition';
 import { spacing } from '@/lib/theme';
 import { DateTimeSheet } from './DateTimeSheet';
+import { FastSummarySheet, type EndedFast } from './FastSummarySheet';
 import { MealBuilder } from './MealBuilder';
 import { Body, Button, Label, Row } from './ui';
 
@@ -42,21 +43,19 @@ export function SessionPreview({
 }
 
 /**
- * "Start Nh fast" / "End fast" for the current session, plus "Pick time" to start or end
- * it at an earlier time. Ending a fast before its goal asks for confirmation first.
- * With `alwaysPickTime`, the main button opens the time picker (preset to now) instead.
- * The time picker also logs the meal that breaks the fast, or the last one before it.
+ * "Start Nh fast" / "End fast" in one tap for the current session, plus "Pick time" to start or
+ * end it at an earlier time. Ending a fast before its goal asks for confirmation first, and an
+ * ended fast is summed up in a sheet. The time picker also logs the meal that breaks the fast,
+ * or the last one before it.
  * `startFrom` (ms) starts the fast from an earlier time, e.g. the last meal, instead of now.
  */
 export function FastControls({
   session,
   targetHours,
-  alwaysPickTime = false,
   startFrom,
 }: {
   session: Session | null | undefined;
   targetHours: number;
-  alwaysPickTime?: boolean;
   startFrom?: number | null;
 }) {
   const switchSession = useSwitchSession();
@@ -64,6 +63,7 @@ export function FastControls({
   // When the picker was opened: its default and latest selectable time. Null while closed.
   const [pickerOpenedAt, setPickerOpenedAt] = useState<Date | null>(null);
   const [mealItems, setMealItems] = useState<MealItem[]>([]);
+  const [endedFast, setEndedFast] = useState<EndedFast | null>(null);
   const fasting = session?.kind === 'fast';
   const earliest = session ? new Date(session.started_at).getTime() + MIN_SWITCH_GAP_MS : -Infinity;
   const startAt = !fasting && startFrom != null ? new Date(Math.max(startFrom, earliest)) : null;
@@ -73,9 +73,13 @@ export function FastControls({
     switchSession.mutate({ kind: 'fast', target_hours: targetHours, at: at?.toISOString() });
   };
 
-  const endFast = (at?: Date) => {
+  const endFast = (at = new Date(), mealLogged = false) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    switchSession.mutate({ kind: 'eat', at: at?.toISOString() });
+    switchSession.mutate({ kind: 'eat', at: at.toISOString() });
+    if (session) {
+      const startMs = new Date(session.started_at).getTime();
+      setEndedFast({ startMs, endMs: at.getTime(), targetHours: session.target_hours, mealLogged });
+    }
   };
 
   const onEndNow = () => {
@@ -117,14 +121,10 @@ export function FastControls({
 
   return (
     <>
-      {alwaysPickTime ? (
-        <Button title={title} onPress={openPicker} />
-      ) : (
-        <Row>
-          <Button title={title} onPress={fasting ? onEndNow : () => startFast(startAt ?? undefined)} style={{ flex: 2 }} />
-          <Button title="Pick time" variant="secondary" onPress={openPicker} style={{ flex: 1 }} />
-        </Row>
-      )}
+      <Row>
+        <Button title={title} onPress={fasting ? onEndNow : () => startFast(startAt ?? undefined)} style={{ flex: 2 }} />
+        <Button title="Pick time" variant="secondary" onPress={openPicker} style={{ flex: 1 }} />
+      </Row>
       <DateTimeSheet
         visible={pickerOpenedAt !== null}
         title={fasting ? 'Fast ended' : 'Fast started'}
@@ -147,7 +147,7 @@ export function FastControls({
         onCancel={() => setPickerOpenedAt(null)}
         onSave={(at) => {
           setPickerOpenedAt(null);
-          if (fasting) endFast(at);
+          if (fasting) endFast(at, mealItems.length > 0);
           else startFast(at);
           logMeal(at);
         }}
@@ -157,6 +157,7 @@ export function FastControls({
           <MealBuilder items={mealItems} onChange={setMealItems} />
         </View>
       </DateTimeSheet>
+      <FastSummarySheet fast={endedFast} onClose={() => setEndedFast(null)} />
     </>
   );
 }

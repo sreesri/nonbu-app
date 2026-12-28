@@ -7,6 +7,8 @@ import { ApiError, api } from './client';
 import { keys } from './keys';
 import { mealTotals, NUTRIENTS, sumTotals } from '@/lib/nutrition';
 import type {
+  BodyLog,
+  BodyLogInput,
   DailySummary,
   Dish,
   LibraryDish,
@@ -41,11 +43,13 @@ export const writeKeys = {
   saveSavedMeal: ['write', 'saveSavedMeal'],
   deleteSavedMeal: ['write', 'deleteSavedMeal'],
   updateMe: ['write', 'updateMe'],
+  saveBodyLog: ['write', 'saveBodyLog'],
+  deleteBodyLog: ['write', 'deleteBodyLog'],
 } as const;
 
 type WriteName = keyof typeof writeKeys;
 /** First segment of the query keys in ./keys.ts. */
-type CacheArea = 'me' | 'sessions' | 'meals' | 'library' | 'summary';
+type CacheArea = 'me' | 'sessions' | 'meals' | 'library' | 'summary' | 'body';
 
 /** The cached data each write can change, refreshed from the server once the queue has synced. */
 const AFFECTS: Record<WriteName, CacheArea[]> = {
@@ -63,6 +67,8 @@ const AFFECTS: Record<WriteName, CacheArea[]> = {
   deleteSavedMeal: ['library'],
   // Summaries include the goals.
   updateMe: ['me', 'summary'],
+  saveBodyLog: ['body'],
+  deleteBodyLog: ['body'],
 };
 
 /** Every queued write shares this scope, which makes React Query run them serially. */
@@ -76,6 +82,7 @@ export type SaveMealVars = Partial<MealInput> & { id?: number };
 /** `tempId` lets the caller refer to a new dish before the server has given it an id. */
 export type SaveDishVars = Partial<DishInput> & { id?: number; tempId?: number };
 export type SaveSavedMealVars = Partial<SavedMealInput> & { id?: number };
+export type SaveBodyLogVars = Partial<BodyLogInput> & { id?: number };
 
 export function isQueuedWrite(mutation: { meta?: MutationMeta }): boolean {
   return mutation.meta?.queued === true;
@@ -238,6 +245,32 @@ export function registerQueuedWrites(qc: QueryClient): void {
     onMutate: async (id: number) => {
       await qc.cancelQueries({ queryKey: ['library'] });
       qc.setQueryData<SavedMeal[]>(keys.savedMeals, (list) => list?.filter((m) => m.id !== id));
+    },
+  });
+
+  qc.setMutationDefaults(writeKeys.saveBodyLog, {
+    ...queued('saveBodyLog'),
+    mutationFn: ({ id, ...body }: SaveBodyLogVars) =>
+      id === undefined
+        ? api<BodyLog>('/body', { method: 'POST', body })
+        : api<BodyLog>(`/body/${id}`, { method: 'PATCH', body }),
+    onMutate: async ({ id, ...body }: SaveBodyLogVars) => {
+      await qc.cancelQueries({ queryKey: keys.bodyLogs });
+      qc.setQueryData<BodyLog[]>(keys.bodyLogs, (list) => {
+        if (!list) return list;
+        const previous = list.find((l) => l.id === id);
+        const log: BodyLog = { ...EMPTY_BODY_LOG, ...previous, ...body, id: id ?? tempId() };
+        return newestFirst([...list.filter((l) => l.id !== log.id), log]);
+      });
+    },
+  });
+
+  qc.setMutationDefaults(writeKeys.deleteBodyLog, {
+    ...queued('deleteBodyLog'),
+    mutationFn: (id: number) => api<void>(`/body/${id}`, { method: 'DELETE' }),
+    onMutate: async (id: number) => {
+      await qc.cancelQueries({ queryKey: keys.bodyLogs });
+      qc.setQueryData<BodyLog[]>(keys.bodyLogs, (list) => list?.filter((l) => l.id !== id));
     },
   });
 
@@ -408,4 +441,24 @@ function adjustDailyTotals(qc: QueryClient, meal: Meal, sign: 1 | -1) {
     for (const n of NUTRIENTS) totals[n] += sign * meal.totals[n];
     return { ...summary, totals, entry_count: summary.entry_count + sign };
   });
+}
+
+// --- body cache helpers ---------------------------------------------------
+
+const EMPTY_BODY_LOG: BodyLogInput = {
+  measured_at: new Date(0).toISOString(),
+  weight_kg: null,
+  body_fat_pct: null,
+  waist_cm: null,
+  hips_cm: null,
+  chest_cm: null,
+  arm_cm: null,
+  thigh_cm: null,
+  neck_cm: null,
+  notes: null,
+};
+
+/** Newest first, like the API. */
+function newestFirst(list: BodyLog[]): BodyLog[] {
+  return list.sort((a, b) => Date.parse(b.measured_at) - Date.parse(a.measured_at));
 }

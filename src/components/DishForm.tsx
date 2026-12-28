@@ -5,6 +5,7 @@ import { Alert, View } from 'react-native';
 import { useDeleteDish, useSaveDish } from '@/api/hooks';
 import type { Dish, DishInput } from '@/api/types';
 import { tempId } from '@/api/writes';
+import { parseDecimal } from '@/lib/format';
 import { itemFromDish } from '@/lib/nutrition';
 import { deliverPicked } from '@/lib/pickedItems';
 import { Body, Button, Field, Row, Screen } from './ui';
@@ -25,11 +26,6 @@ function initialState(dish: Dish | undefined, name: string | undefined): FormSta
   };
 }
 
-function parseNumber(value: string): number | null {
-  const n = Number(value.replace(',', '.'));
-  return value.trim() === '' || Number.isNaN(n) ? null : n;
-}
-
 /**
  * Add a dish to the library, or edit one (`dish`). Nutrition is for one serving. `name` prefills
  * a new dish; `deliverTo` adds it to the meal being put together on the screen that asked for it.
@@ -45,7 +41,7 @@ export function DishForm({ dish, name, deliverTo }: { dish?: Dish; name?: string
     const input: DishInput = {
       name: form.name.trim(),
       unit: form.unit.trim() || null,
-      ...(Object.fromEntries(NUMERIC.map((k) => [k, parseNumber(form[k])])) as Record<NumericField, number | null>),
+      ...(Object.fromEntries(NUMERIC.map((k) => [k, parseDecimal(form[k])])) as Record<NumericField, number | null>),
     };
     if (dish || !deliverTo) {
       save.mutate({ id: dish?.id, ...input });

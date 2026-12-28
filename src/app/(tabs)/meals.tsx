@@ -5,6 +5,7 @@ import { Pressable, RefreshControl, View } from 'react-native';
 import { useDailySummary, useMealsDay } from '@/api/hooks';
 import type { Meal } from '@/api/types';
 import { isUnsynced } from '@/api/writes';
+import { FavouriteMeals } from '@/components/FavouriteMeals';
 import { FavouriteStar } from '@/components/FavouriteStar';
 import { MacroBar } from '@/components/MacroBar';
 import { Body, Button, Card, ErrorText, Label, QueryFallback, Row, Screen, Title } from '@/components/ui';
@@ -112,6 +113,8 @@ export default function MealsScreen() {
         />
         <Button title="Library" variant="secondary" onPress={() => router.push('/library')} style={{ flex: 1 }} />
       </Row>
+
+      <FavouriteMeals />
 
       {/* A failed refresh keeps the meals already shown; with none to show, the fallback explains. */}
       {meals.data ? <ErrorText error={meals.error} /> : null}

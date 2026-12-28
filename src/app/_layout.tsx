@@ -57,6 +57,9 @@ function RootNavigator() {
           <Stack.Screen name="library/meal/[id]" options={{ title: 'Edit saved meal', presentation: 'modal' }} />
           <Stack.Screen name="pick/dish" options={{ title: 'Add dish', presentation: 'modal' }} />
           <Stack.Screen name="pick/meal" options={{ title: 'Add saved meal', presentation: 'modal' }} />
+          <Stack.Screen name="body/index" options={{ title: 'Body' }} />
+          <Stack.Screen name="body/new" options={{ title: 'Log body', presentation: 'modal' }} />
+          <Stack.Screen name="body/[id]" options={{ title: 'Edit entry', presentation: 'modal' }} />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)/sign-in" options={{ headerShown: false }} />

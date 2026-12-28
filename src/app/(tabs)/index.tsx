@@ -5,7 +5,9 @@ import { RefreshControl, Text, View } from 'react-native';
 import { useCurrentSession, useDailySummary, useLatestMeal, useMe, useSessions, useStreak } from '@/api/hooks';
 import type { DailySummary, Session } from '@/api/types';
 import { AnimatedProgressBar } from '@/components/AnimatedProgressBar';
+import { BodyCard } from '@/components/BodyCard';
 import { FastControls } from '@/components/FastControls';
+import { StageLine } from '@/components/FastingStages';
 import { LastMealClock, LastMealNote } from '@/components/LastMealClock';
 import { TodayChecklist, type ChecklistItem } from '@/components/TodayChecklist';
 import { TodayStrip } from '@/components/TodayStrip';
@@ -113,6 +115,7 @@ function PhaseTimer({ session }: { session: Session }) {
               ? 'Eating window closed · time to fast'
               : `left of your ${hours}h eating window`}
         </Body>
+        {isFast ? <StageLine hours={(now - startMs) / 3600_000} /> : null}
       </View>
     </>
   );
@@ -187,7 +190,7 @@ export default function HomeScreen() {
           </View>
         )}
         {current.isSuccess ? (
-          <FastControls session={session} targetHours={defaultTarget} startFrom={lastMealMs} alwaysPickTime />
+          <FastControls session={session} targetHours={defaultTarget} startFrom={lastMealMs} />
         ) : null}
       </Card>
 
@@ -236,6 +239,8 @@ export default function HomeScreen() {
           />
         </Row>
       </Card>
+
+      <BodyCard goal={me.data?.goals.goal_weight_kg ?? null} now={minute} />
 
       <TodayChecklist
         items={checklist(s, fastGoalReachedToday(todaySessions.data ?? [], session, minute), defaultTarget)}

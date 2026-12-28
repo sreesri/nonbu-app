@@ -1,4 +1,5 @@
 import type { Goals, GoalsInput } from '@/api/types';
+import { parseDecimal } from './format';
 
 export const HOURS_PER_DAY = 24;
 // Mirrors the backend's bounds: the schedule always leaves at least an hour to fast and to eat.
@@ -29,9 +30,5 @@ export function goalDrafts(goals?: Goals): GoalDrafts {
 
 /** Drafts → API goals; blank or unparseable fields clear the goal (null). */
 export function parseGoalDrafts(drafts: GoalDrafts): GoalsInput {
-  const parse = (key: NutritionGoal) => {
-    const n = Number(drafts[key].replace(',', '.'));
-    return drafts[key].trim() && !Number.isNaN(n) ? n : null;
-  };
-  return Object.fromEntries(GOAL_FIELDS.map(({ key }) => [key, parse(key)]));
+  return Object.fromEntries(GOAL_FIELDS.map(({ key }) => [key, parseDecimal(drafts[key])]));
 }

@@ -6,6 +6,8 @@ import { useTheme } from '@/lib/theme';
 
 /** Space between the main ring and the overtime lap inside it. */
 const LAP_GAP = 3;
+/** Marker dots are this share of the ring's stroke across. */
+const MARKER_SIZE_RATIO = 0.35;
 
 export function ProgressRing({
   progress,
@@ -13,6 +15,7 @@ export function ProgressRing({
   stroke = 16,
   color,
   overColor,
+  markers = [],
   children,
 }: {
   progress: number;
@@ -22,6 +25,8 @@ export function ProgressRing({
   color?: string;
   /** Color of the inner lap that shows progress past 1 (overtime); defaults to the theme's over color. */
   overColor?: string;
+  /** Points along the ring to mark (e.g. where fasting stages begin), as fractions of a full lap. */
+  markers?: number[];
   children?: ReactNode;
 }) {
   const t = useTheme();
@@ -49,6 +54,19 @@ export function ProgressRing({
           strokeDashoffset={circumference * (1 - clamped)}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
+        {markers.map((at) => {
+          // Clockwise from 12 o'clock, like the fill.
+          const angle = 2 * Math.PI * at - Math.PI / 2;
+          return (
+            <Circle
+              key={at}
+              cx={size / 2 + r * Math.cos(angle)}
+              cy={size / 2 + r * Math.sin(angle)}
+              r={stroke * MARKER_SIZE_RATIO}
+              fill={t.progress.marker}
+            />
+          );
+        })}
         {overtime > 0 ? (
           <Circle
             cx={size / 2}

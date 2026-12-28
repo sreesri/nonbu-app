@@ -56,3 +56,9 @@ export function round(n: number | null | undefined): string {
 export function formatWhen(ms: number, now: number): string {
   return format(ms, isSameDay(ms, now) ? 'h:mm a' : 'EEE h:mm a');
 }
+
+/** User-typed decimal ("82,4" or "82.4") → number; blank or unparseable → null. */
+export function parseDecimal(text: string): number | null {
+  const n = Number(text.replace(',', '.'));
+  return text.trim() === '' || Number.isNaN(n) ? null : n;
+}

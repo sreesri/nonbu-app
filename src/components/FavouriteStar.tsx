@@ -6,7 +6,7 @@ import type { Meal } from '@/api/types';
 import { isUnsynced } from '@/api/writes';
 import { spacing, useTheme } from '@/lib/theme';
 
-/** Star toggle for a logged meal; starred meals can be logged again from the widget in one tap. */
+/** Star toggle for a logged meal; starred meals can be logged again in one tap from the Meals tab and the widget. */
 export function FavouriteStar({ meal }: { meal: Meal }) {
   const t = useTheme();
   const save = useSaveMeal();

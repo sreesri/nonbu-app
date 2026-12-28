@@ -16,6 +16,7 @@ export type Goals = {
   fat_g: number | null;
   fiber_g: number | null;
   default_fast_hours: number;
+  goal_weight_kg: number | null;
   /** Derived by the backend: 24 - default_fast_hours. Read-only. */
   eating_window_hours: number;
 };
@@ -63,7 +64,7 @@ export type OnboardingSession =
   | { kind: SessionKind; started_at: string }
   | { kind: 'eat'; fast_at: string };
 
-/** `timeline`: fasts and eating windows only; `all`: also meals, the library and goals. */
+/** `timeline`: fasts and eating windows only; `all`: also meals, the library, body logs and goals. */
 export type ResetScope = 'timeline' | 'all';
 
 export type OnboardingInput = {
@@ -120,7 +121,7 @@ export type Meal = {
   name: string | null;
   meal_type: MealType;
   notes: string | null;
-  /** Offered on Home to log again in one tap. Optional because caches saved before the server
+  /** Offered on the Meals tab and the widget to log again in one tap. Optional because caches saved before the server
    * reported it don't have it. */
   favourite?: boolean;
   items: MealItem[];
@@ -141,3 +142,24 @@ export type DailySummary = {
   entry_count: number;
   fasting_hours: number;
 };
+
+/** Weight (kg), body fat (%) and circumferences (cm); any of them may be unknown. */
+export type BodyMeasurements = {
+  weight_kg: number | null;
+  body_fat_pct: number | null;
+  waist_cm: number | null;
+  hips_cm: number | null;
+  chest_cm: number | null;
+  arm_cm: number | null;
+  thigh_cm: number | null;
+  neck_cm: number | null;
+};
+
+/** Measurements taken at one time; the server requires at least one of them. */
+export type BodyLog = BodyMeasurements & {
+  id: number;
+  measured_at: string;
+  notes: string | null;
+};
+
+export type BodyLogInput = Omit<BodyLog, 'id'>;

@@ -7,12 +7,12 @@ import { Body, Button, Card, ErrorText, Label } from './ui';
 const CONFIRM: Record<ResetScope, { title: string; message: string; action: string }> = {
   timeline: {
     title: 'Reset fasting timer?',
-    message: 'Your fasts and eating windows are erased. Meals, your library and goals stay. You then pick up from where you are now.',
+    message: 'Your fasts and eating windows are erased. Meals, your library, body logs and goals stay. You then pick up from where you are now.',
     action: 'Reset timer',
   },
   all: {
     title: 'Erase all data?',
-    message: 'Fasts, meals, favourites, your dish library and goals are all erased. This cannot be undone.',
+    message: 'Fasts, meals, favourites, your dish library, body logs and goals are all erased. This cannot be undone.',
     action: 'Erase everything',
   },
 };

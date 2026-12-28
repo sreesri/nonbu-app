@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import { keys } from './keys';
 import type {
+  BodyLog,
   DailySummary,
   Dish,
   LibraryDish,
@@ -19,6 +20,7 @@ import type {
 } from './types';
 import {
   writeKeys,
+  type SaveBodyLogVars,
   type SaveDishVars,
   type SaveMealVars,
   type SaveSavedMealVars,
@@ -165,6 +167,21 @@ export function useSaveSavedMeal() {
 
 export function useDeleteSavedMeal() {
   return useMutation<void, Error, number>({ mutationKey: writeKeys.deleteSavedMeal });
+}
+
+// --- body ---------------------------------------------------------------
+
+/** Every weight and measurement entry, newest first. */
+export function useBodyLogs() {
+  return useQuery({ queryKey: keys.bodyLogs, queryFn: () => api<BodyLog[]>('/body') });
+}
+
+export function useSaveBodyLog() {
+  return useMutation<BodyLog, Error, SaveBodyLogVars>({ mutationKey: writeKeys.saveBodyLog });
+}
+
+export function useDeleteBodyLog() {
+  return useMutation<void, Error, number>({ mutationKey: writeKeys.deleteBodyLog });
 }
 
 // --- summary ------------------------------------------------------------

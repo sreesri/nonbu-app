@@ -5,6 +5,7 @@ import { formatDuration, formatHours, formatWhen } from '@/lib/format';
 import { spacing, useTheme } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 import { AnimatedProgressBar } from './AnimatedProgressBar';
+import { StageLine } from './FastingStages';
 import { Body, Label, Row } from './ui';
 
 const HOUR_MS = 3600_000;
@@ -35,6 +36,7 @@ export function LastMealClock({ lastMealMs, fastHours }: { lastMealMs: number; f
             ? `${formatHours(fastHours)} done · you can eat now 🎉`
             : `to go · eat again at ${formatWhen(eatAt, now)}`}
         </Body>
+        <StageLine hours={(now - lastMealMs) / HOUR_MS} />
       </View>
       <AnimatedProgressBar progress={(now - lastMealMs) / (fastHours * HOUR_MS)} color={t.fasting} />
       <Body muted style={{ fontSize: 13 }}>
