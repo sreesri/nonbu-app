@@ -60,10 +60,24 @@ export function Body({ children, muted, style }: { children: ReactNode; muted?: 
   return <Text style={[styles.body, { color: muted ? t.textMuted : t.text }, style]}>{children}</Text>;
 }
 
-export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+/** Section a tinted card belongs to; its tint marks the section across screens. */
+export type CardTint = 'fasting' | 'eating' | 'body';
+
+export function Card({ children, style, tint }: { children: ReactNode; style?: StyleProp<ViewStyle>; tint?: CardTint }) {
   const t = useTheme();
+  const tinted = tint ? { fasting: t.tintFasting, eating: t.tintEating, body: t.tintBody }[tint] : null;
   return (
-    <View style={[styles.card, { backgroundColor: t.card.bg, borderColor: t.card.border }, style]}>{children}</View>
+    <View
+      style={[
+        styles.card,
+        tinted
+          ? { backgroundColor: tinted, borderColor: tinted }
+          : { backgroundColor: t.card.bg, borderColor: t.card.border, boxShadow: `0 2px 12px ${t.card.shadow}` },
+        style,
+      ]}
+    >
+      {children}
+    </View>
   );
 }
 
@@ -127,6 +141,8 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
   const t = useTheme();
   return (
     <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
       onPress={onPress}
       style={[
         styles.chip,
@@ -175,19 +191,20 @@ export function ErrorText({ error }: { error: unknown }) {
 }
 
 const styles = StyleSheet.create({
-  screenContent: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl * 2 },
-  title: { fontSize: 28, fontWeight: '700' },
-  label: { fontSize: 13, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.5 },
-  body: { fontSize: 16 },
-  card: { borderRadius: radius.md, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg, gap: spacing.md },
+  // The bottom leaves room to scroll content out from under the quick-log button.
+  screenContent: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl * 4 },
+  title: { fontSize: 32, fontWeight: '800', letterSpacing: -0.5 },
+  label: { fontSize: 15, fontWeight: '700' },
+  body: { fontSize: 16, lineHeight: 22 },
+  card: { borderRadius: radius.lg, borderWidth: StyleSheet.hairlineWidth, padding: spacing.lg + spacing.xs, gap: spacing.md },
   button: {
-    minHeight: 48,
-    borderRadius: radius.md,
+    minHeight: 52,
+    borderRadius: radius.pill,
     paddingHorizontal: spacing.lg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  buttonText: { fontSize: 16, fontWeight: '600' },
+  buttonText: { fontSize: 17, fontWeight: '700' },
   input: {
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.sm,
@@ -199,7 +216,7 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
   },
 });

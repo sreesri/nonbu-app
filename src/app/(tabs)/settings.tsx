@@ -36,7 +36,7 @@ function UpdatesCard() {
   const running = Updates.createdAt ? Updates.createdAt.toLocaleString() : 'embedded bundle';
   return (
     <Card>
-      <Label muted>App</Label>
+      <Label>📱 App</Label>
       <Body>
         Version {Application.nativeApplicationVersion} ({Application.nativeBuildVersion})
       </Body>
@@ -74,7 +74,7 @@ function FastingScheduleCard({ initial }: { initial: Goals }) {
 
   return (
     <Card>
-      <Label muted>Fasting schedule</Label>
+      <Label>⏱ Fasting schedule</Label>
       <FastingScheduleEditor
         fastHours={fastHours}
         onChange={(h) => {
@@ -99,7 +99,7 @@ function GoalsCard({ initial }: { initial: Goals }) {
 
   return (
     <Card>
-      <Label muted>Daily goals</Label>
+      <Label>🎯 Daily goals</Label>
       <GoalFields
         drafts={drafts}
         onChange={(key, value) => {
@@ -121,7 +121,7 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
-      <Title>Settings</Title>
+      <Title>Me</Title>
       <ErrorText error={me.error} />
 
       {user ? (

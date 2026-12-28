@@ -12,10 +12,10 @@ export function TodayChecklist({ items, streakDays }: { items: ChecklistItem[]; 
   return (
     <Card>
       <Row style={{ justifyContent: 'space-between' }}>
-        <Label muted>
-          Today · {done}/{items.length}
+        <Label>
+          ✅ Today · {done}/{items.length}
         </Label>
-        {streakDays ? <Label muted>🔥 {streakDays} day streak</Label> : null}
+        {streakDays ? <Label>🔥 {streakDays} day streak</Label> : null}
       </Row>
       {items.map((item) => (
         <View key={item.label} accessible accessibilityLabel={`${item.label}: ${item.detail}${item.done ? ', done' : ''}`}>

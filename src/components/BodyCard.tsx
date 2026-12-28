@@ -21,8 +21,8 @@ export function BodyCard({ goal, now }: { goal: number | null; now: number }) {
   const toGo = latest && goal != null ? latest.value - goal : null;
 
   return (
-    <Card>
-      <Label muted>Weight</Label>
+    <Card tint="body">
+      <Label>⚖️ Weight</Label>
       {!logs.data ? (
         <QueryFallback error={logs.error} onRetry={() => logs.refetch()} />
       ) : latest ? (
@@ -45,7 +45,7 @@ export function BodyCard({ goal, now }: { goal: number | null; now: number }) {
         <Body muted>Log your weight to see how it changes alongside your fasts.</Body>
       )}
       <Row>
-        <Button title="Body" variant="secondary" onPress={() => router.push('/body')} style={{ flex: 1 }} />
+        <Button title="Details" variant="secondary" onPress={() => router.push('/body')} style={{ flex: 1 }} />
         <Button title="+ Log weight" onPress={() => router.push('/body/new')} style={{ flex: 2 }} />
       </Row>
     </Card>

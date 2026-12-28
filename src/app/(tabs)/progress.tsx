@@ -1,12 +1,14 @@
 import { format, parseISO } from 'date-fns';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, RefreshControl, Text, View } from 'react-native';
 
-import { useDeleteSession, useRangeSummary, useSessions, useStreak } from '@/api/hooks';
+import { useBodyLogs, useDeleteSession, useMe, useRangeSummary, useSessions, useStreak } from '@/api/hooks';
 import type { DailySummary, Session } from '@/api/types';
-import { Body, Card, Chip, ErrorText, Label, Loading, Row, Screen, Title } from '@/components/ui';
+import { Body, Button, Card, Chip, ErrorText, Label, Loading, Row, Screen, Title } from '@/components/ui';
+import { WeightCard } from '@/components/WeightCard';
 import { formatDateTime, formatHours, shiftDateKey, todayKey } from '@/lib/format';
-import { spacing, useTheme, type Theme } from '@/lib/theme';
+import { radius, spacing, useTheme, type Theme } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
 
 const RANGES = [7, 14, 30];
@@ -74,7 +76,29 @@ function BarChart({
   );
 }
 
-export default function HistoryScreen() {
+const HOUR_MS = 3600_000;
+
+/** Fasts in `sessions` that have ended and lasted at least their goal. */
+function fastsReached(sessions: Session[]): number {
+  return sessions.filter(
+    (s) => s.kind === 'fast' && s.ended_at && Date.parse(s.ended_at) - Date.parse(s.started_at) >= s.target_hours * HOUR_MS,
+  ).length;
+}
+
+function Stat({ icon, value, label }: { icon: string; value: string; label: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ flex: 1, gap: spacing.xs, padding: spacing.md, borderRadius: radius.lg, backgroundColor: t.card.bg, boxShadow: `0 2px 12px ${t.card.shadow}` }}>
+      <Text style={{ fontSize: 22 }}>{icon}</Text>
+      <Text style={{ fontSize: 22, fontWeight: '800', color: t.text, fontVariant: ['tabular-nums'] }}>{value}</Text>
+      <Body muted style={{ fontSize: 12 }}>
+        {label}
+      </Body>
+    </View>
+  );
+}
+
+export default function ProgressScreen() {
   const t = useTheme();
   const [range, setRange] = useState(7);
   const to = todayKey();
@@ -83,10 +107,13 @@ export default function HistoryScreen() {
   const sessions = useSessions(from, to);
   const streak = useStreak();
   const del = useDeleteSession();
+  const bodyLogs = useBodyLogs();
+  const me = useMe();
   const now = useNow(60_000);
 
   const days = summary.data ?? [];
   const goals = days[0]?.goals;
+  const avgFastHours = days.reduce((sum, d) => sum + d.fasting_hours, 0) / Math.max(days.length, 1);
 
   const confirmDelete = (id: number) =>
     Alert.alert(
@@ -102,20 +129,26 @@ export default function HistoryScreen() {
     <Screen
       refreshControl={
         <RefreshControl
-          refreshing={summary.isRefetching || sessions.isRefetching || streak.isRefetching}
+          refreshing={summary.isRefetching || sessions.isRefetching || streak.isRefetching || bodyLogs.isRefetching}
           onRefresh={() => {
             summary.refetch();
             sessions.refetch();
             streak.refetch();
+            bodyLogs.refetch();
           }}
         />
       }
     >
-      <Title>History</Title>
+      <Title>Progress</Title>
       <Row>
         {RANGES.map((r) => (
           <Chip key={r} label={`${r} days`} selected={range === r} onPress={() => setRange(r)} />
         ))}
+      </Row>
+      <Row style={{ alignItems: 'stretch' }}>
+        <Stat icon="🔥" value={streak.data ? String(streak.data.days) : '–'} label="Day streak" />
+        <Stat icon="🎯" value={sessions.data ? String(fastsReached(sessions.data)) : '–'} label="Fasts hit goal" />
+        <Stat icon="⏱" value={summary.data ? formatHours(avgFastHours) : '–'} label="Fasted / day" />
       </Row>
       <ErrorText error={summary.error ?? sessions.error} />
 
@@ -123,26 +156,25 @@ export default function HistoryScreen() {
         <Loading />
       ) : (
         <>
-          <Card>
-            <Label muted>Calories</Label>
+          {bodyLogs.data ? <WeightCard logs={bodyLogs.data} goal={me.data?.goals.goal_weight_kg ?? null} /> : null}
+          <Button title="Body & measurements" variant="secondary" onPress={() => router.push('/body')} />
+          <Card tint="fasting">
+            <Label>⏱ Fasting hours</Label>
+            <BarChart days={days} value={(d) => d.fasting_hours} color={t.fasting} unit="h" />
+          </Card>
+          <Card tint="eating">
+            <Label>🍽 Calories</Label>
             <BarChart days={days} value={(d) => d.totals.calories} goal={goals?.daily_calories} color={t.primary} unit="kcal" />
           </Card>
-          <Card>
-            <Label muted>Protein</Label>
+          <Card tint="eating">
+            <Label>💪 Protein</Label>
             <BarChart days={days} value={(d) => d.totals.protein_g} goal={goals?.protein_g} color={t.protein} unit="g" />
-          </Card>
-          <Card>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Label muted>Fasting hours</Label>
-              {streak.data ? <Label muted>🔥 {streak.data.days} day streak</Label> : null}
-            </Row>
-            <BarChart days={days} value={(d) => d.fasting_hours} color={t.fasting} unit="h" />
           </Card>
         </>
       )}
 
       <Card>
-        <Label muted>Sessions</Label>
+        <Label>Fasts and eating windows</Label>
         {sessions.data?.length ? (
           sessions.data.map((s) => (
             <SessionRow key={s.id} session={s} now={now} t={t} onLongPress={() => confirmDelete(s.id)} />

@@ -1,65 +1,14 @@
 import { Link, router } from 'expo-router';
-import { useState } from 'react';
-import { Pressable, RefreshControl, Text, View } from 'react-native';
+import { Pressable, RefreshControl, View } from 'react-native';
 
 import { useBodyLogs, useMe } from '@/api/hooks';
 import type { BodyLog } from '@/api/types';
 import { isUnsynced } from '@/api/writes';
-import { GoalWeightField } from '@/components/GoalWeightField';
-import { TrendChart } from '@/components/TrendChart';
-import { Body, Button, Card, Chip, ErrorText, Label, QueryFallback, Row, Screen } from '@/components/ui';
+import { Body, Button, Card, ErrorText, Label, QueryFallback, Row, Screen } from '@/components/ui';
+import { WeightCard } from '@/components/WeightCard';
 import { changeSince, describeLog, formatChange, formatMeasure, MEASUREMENTS, readings } from '@/lib/body';
 import { formatDateTime } from '@/lib/format';
-import { spacing, useTheme } from '@/lib/theme';
-
-const DAY_MS = 86_400_000;
-/** Chart ranges in days; null is everything logged. */
-const RANGES: { label: string; days: number | null }[] = [
-  { label: '30d', days: 30 },
-  { label: '90d', days: 90 },
-  { label: '1y', days: 365 },
-  { label: 'All', days: null },
-];
-const KG = 'kg';
-
-function WeightCard({ logs, goal }: { logs: BodyLog[]; goal: number | null }) {
-  const t = useTheme();
-  const [range, setRange] = useState(RANGES[0]);
-  // The chart's window starts from when the screen was opened; fine for a range in days.
-  const [openedAt] = useState(() => Date.now());
-  const all = readings(logs, 'weight_kg');
-  const since = range.days === null ? -Infinity : openedAt - range.days * DAY_MS;
-  const shown = all.filter((p) => p.at >= since);
-  const latest = all.at(-1);
-  const change = changeSince(all, since);
-  const toGo = latest && goal != null ? latest.value - goal : null;
-
-  return (
-    <Card>
-      <Label muted>Weight</Label>
-      {latest ? (
-        <>
-          <Text style={{ fontSize: 32, fontWeight: '700', color: t.text, fontVariant: ['tabular-nums'] }}>
-            {formatMeasure(latest.value, KG)}
-          </Text>
-          <Body muted>
-            {change === null ? 'No change to show yet' : `${formatChange(change, KG)} in ${range.days === null ? 'total' : range.label}`}
-            {toGo === null ? '' : Math.abs(toGo) < 0.05 ? ' · at your goal 🎉' : ` · ${formatMeasure(Math.abs(toGo), KG)} to goal`}
-          </Body>
-          <Row style={{ flexWrap: 'wrap' }}>
-            {RANGES.map((r) => (
-              <Chip key={r.label} label={r.label} selected={r === range} onPress={() => setRange(r)} />
-            ))}
-          </Row>
-          <TrendChart points={shown} unit={KG} goal={goal} color={t.primary} />
-        </>
-      ) : (
-        <Body muted>No weight logged yet.</Body>
-      )}
-      <GoalWeightField initial={goal} />
-    </Card>
-  );
-}
+import { spacing } from '@/lib/theme';
 
 /** Latest of each circumference and body fat, with the change since the first time it was measured. */
 function MeasurementsCard({ logs }: { logs: BodyLog[] }) {
@@ -70,8 +19,8 @@ function MeasurementsCard({ logs }: { logs: BodyLog[] }) {
   });
   if (!rows.length) return null;
   return (
-    <Card>
-      <Label muted>Measurements</Label>
+    <Card tint="body">
+      <Label>📏 Measurements</Label>
       {rows.map((row) => (
         <Row key={row.key} style={{ justifyContent: 'space-between' }}>
           <Body style={{ flex: 1 }}>{row.label}</Body>
@@ -109,7 +58,7 @@ export default function BodyScreen() {
       {list ? (
         <>
           <ErrorText error={logs.error} />
-          <WeightCard logs={list} goal={me.data?.goals.goal_weight_kg ?? null} />
+          <WeightCard logs={list} goal={me.data?.goals.goal_weight_kg ?? null} editGoal />
           <MeasurementsCard logs={list} />
           <Card>
             <Label muted>History</Label>

@@ -1,22 +1,28 @@
 import { router } from 'expo-router';
 import { format, startOfDay } from 'date-fns';
+import { useState } from 'react';
 import { RefreshControl, Text, View } from 'react-native';
 
 import { useCurrentSession, useDailySummary, useLatestMeal, useMe, useSessions, useStreak } from '@/api/hooks';
 import type { DailySummary, Session } from '@/api/types';
 import { AnimatedProgressBar } from '@/components/AnimatedProgressBar';
 import { BodyCard } from '@/components/BodyCard';
+import { EditStartButton } from '@/components/EditStartButton';
 import { FastControls } from '@/components/FastControls';
-import { StageLine } from '@/components/FastingStages';
-import { LastMealClock, LastMealNote } from '@/components/LastMealClock';
+import { FastingStagesCard } from '@/components/FastingStages';
+import { HeroRing } from '@/components/HeroRing';
+import { LastMealNote } from '@/components/LastMealNote';
 import { TodayChecklist, type ChecklistItem } from '@/components/TodayChecklist';
 import { TodayStrip } from '@/components/TodayStrip';
-import { Body, Button, Card, ErrorText, Label, Loading, QueryFallback, Row, Screen, Title } from '@/components/ui';
+import { Body, Button, Card, Chip, ErrorText, Loading, QueryFallback, Row, Screen, Title } from '@/components/ui';
 import { lastMealInWindow, windowClosed } from '@/lib/fastClock';
-import { formatDuration, formatHours, formatKcal, round, toDateKey } from '@/lib/format';
+import { formatHours, formatKcal, round, toDateKey } from '@/lib/format';
 import { DEFAULT_FAST_HOURS } from '@/lib/goals';
 import { spacing, useTheme } from '@/lib/theme';
 import { useNow } from '@/lib/useNow';
+
+/** Fast lengths offered when starting one; the default from Settings is preselected. */
+const TARGETS = [12, 14, 16, 18, 20, 24, 36];
 
 function greeting(hour: number): string {
   if (hour < 12) return 'Good morning';
@@ -77,65 +83,74 @@ function Greeting({ firstName, now }: { firstName: string | undefined; now: numb
   );
 }
 
-/** The ticking countdown, kept apart from the rest of the screen so only it re-renders each second. */
-function PhaseTimer({ session }: { session: Session }) {
-  const t = useTheme();
-  const now = useNow();
-  const startMs = new Date(session.started_at).getTime();
-  const hours = session.target_hours;
-  const totalMs = hours * 3600_000;
-  const endMs = startMs + totalMs;
-  const remaining = endMs - now;
-  const over = remaining <= 0;
-  const isFast = session.kind === 'fast';
+/** "Started Mon 8:10 PM · Eat again Tue 12:10 PM" under the ring. */
+function PhaseTimes({ startMs, goalHours, isFast }: { startMs: number; goalHours: number; isFast: boolean }) {
   return (
-    <>
-      <Row style={{ justifyContent: 'space-between' }}>
-        <Label muted>{isFast ? 'Fasting' : 'Eating window'}</Label>
-        <Label muted>{Math.min(Math.floor(((now - startMs) / totalMs) * 100), 999)}%</Label>
-      </Row>
-      <View style={{ gap: spacing.xs }}>
-        <Text
-          style={{
-            fontSize: 44,
-            fontWeight: '700',
-            color: over && !isFast ? t.danger : t.text,
-            fontVariant: ['tabular-nums'],
-          }}
-        >
-          {over ? '+' : ''}
-          {formatDuration(Math.abs(remaining))}
-        </Text>
-        <Body muted>
-          {isFast
-            ? over
-              ? `${hours}h goal reached 🎉`
-              : `left of your ${hours}h fast`
-            : over
-              ? 'Eating window closed · time to fast'
-              : `left of your ${hours}h eating window`}
-        </Body>
-        {isFast ? <StageLine hours={(now - startMs) / 3600_000} /> : null}
+    <Row style={{ justifyContent: 'space-between', alignSelf: 'stretch' }}>
+      <View>
+        <Body muted style={{ fontSize: 13 }}>Started</Body>
+        <Body style={{ fontWeight: '600' }}>{shortDateTime(startMs)}</Body>
       </View>
-    </>
-  );
-}
-
-function PhaseTimes({ session }: { session: Session }) {
-  const startMs = new Date(session.started_at).getTime();
-  const endMs = startMs + session.target_hours * 3600_000;
-  return (
-    <Row style={{ justifyContent: 'space-between' }}>
-      <Body muted style={{ fontSize: 13 }}>Started {shortDateTime(startMs)}</Body>
-      <Body muted style={{ fontSize: 13 }}>
-        {session.kind === 'fast' ? 'Eat again' : 'Closes'} {shortDateTime(endMs)}
-      </Body>
+      <View style={{ alignItems: 'flex-end' }}>
+        <Body muted style={{ fontSize: 13 }}>{isFast ? `${formatHours(goalHours)} goal` : 'Window closes'}</Body>
+        <Body style={{ fontWeight: '600' }}>{shortDateTime(startMs + goalHours * HOUR_MS)}</Body>
+      </View>
     </Row>
   );
 }
 
-export default function HomeScreen() {
+function TargetChips({ selected, onSelect }: { selected: number; onSelect: (hours: number) => void }) {
+  return (
+    <View style={{ gap: spacing.sm, alignSelf: 'stretch' }}>
+      <Body muted style={{ fontSize: 13 }}>Next fast</Body>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {TARGETS.map((h) => (
+          <Chip key={h} label={`${h}h`} selected={selected === h} onPress={() => onSelect(h)} />
+        ))}
+      </Row>
+    </View>
+  );
+}
+
+function CaloriesCard({ summary, error, onRetry, today }: { summary: DailySummary | undefined; error: unknown; onRetry: () => void; today: string }) {
   const t = useTheme();
+  if (!summary) {
+    return (
+      <Card tint="eating">
+        <QueryFallback error={error} onRetry={onRetry} />
+      </Card>
+    );
+  }
+  const eaten = summary.totals.calories;
+  const goal = summary.goals.daily_calories;
+  const over = goal != null && eaten > goal;
+  return (
+    <Card tint="eating">
+      <Row style={{ justifyContent: 'space-between' }}>
+        <Body style={{ fontWeight: '700' }}>🍽 Food today</Body>
+        <Body muted style={{ fontSize: 13 }}>{summary.entry_count} logged</Body>
+      </Row>
+      <Text style={{ color: t.text, fontVariant: ['tabular-nums'] }}>
+        <Text style={{ fontSize: 34, fontWeight: '800', color: over ? t.danger : t.text }}>{formatKcal(eaten)}</Text>
+        <Text style={{ fontSize: 17, color: t.textMuted }}>{goal ? ` / ${formatKcal(goal)}` : ''} kcal</Text>
+      </Text>
+      <AnimatedProgressBar progress={goal ? eaten / goal : 0} color={over ? t.progress.over : t.eating} />
+      <Body muted>
+        {goal == null
+          ? 'Set a daily calorie goal in Me'
+          : over
+            ? `${formatKcal(eaten - goal)} kcal over target`
+            : `${formatKcal(goal - eaten)} kcal left`}
+      </Body>
+      <Row>
+        <Button title="View log" variant="secondary" onPress={() => router.navigate('/meals')} style={{ flex: 1 }} />
+        <Button title="+ Log meal" onPress={() => router.push({ pathname: '/meal/new', params: { date: today } })} style={{ flex: 2 }} />
+      </Row>
+    </Card>
+  );
+}
+
+export default function TodayScreen() {
   // The rest of the screen only changes by the minute (e.g. today's date at midnight).
   const minute = useNow(MINUTE_MS);
   const today = toDateKey(new Date(minute));
@@ -145,14 +160,18 @@ export default function HomeScreen() {
   const summary = useDailySummary(today);
   const latestMeal = useLatestMeal();
   const streak = useStreak();
+  const [target, setTarget] = useState<number | null>(null);
 
   const session = current.data;
   const s = summary.data;
   const firstName = me.data?.name?.split(' ')[0];
   const defaultTarget = me.data?.goals.default_fast_hours ?? DEFAULT_FAST_HOURS;
+  const nextTarget = target ?? defaultTarget;
   const lastMealMs = lastMealInWindow(session, latestMeal.data);
   // Once the window has closed, the fast that matters is the one counting from the last meal.
   const fastingSinceMeal = session && lastMealMs !== null && windowClosed(session, minute);
+  const fasting = session?.kind === 'fast';
+  const fastStartMs = fasting ? new Date(session.started_at).getTime() : fastingSinceMeal ? lastMealMs : null;
 
   const queries = [me, current, todaySessions, summary, latestMeal, streak];
   const refreshing = queries.some((q) => q.isRefetching);
@@ -162,90 +181,55 @@ export default function HomeScreen() {
     <Screen refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}>
       <Greeting firstName={firstName} now={minute} />
 
-      <Card>
+      <Card tint={fastStartMs !== null || !session ? 'fasting' : 'eating'} style={{ alignItems: 'center', gap: spacing.lg }}>
         {current.isPending ? (
           <Loading />
         ) : session ? (
           <>
             {fastingSinceMeal ? (
-              <LastMealClock lastMealMs={lastMealMs} fastHours={defaultTarget} />
+              <HeroRing startMs={lastMealMs} goalHours={defaultTarget} kind="fast" label="Fasting since last meal" />
             ) : (
-              <PhaseTimer session={session} />
+              <HeroRing startMs={new Date(session.started_at).getTime()} goalHours={session.target_hours} kind={session.kind} />
             )}
-            <TodayStrip
-              sessions={todaySessions.data ?? []}
-              current={session}
-              fastHours={defaultTarget}
-              now={minute}
+            <PhaseTimes
+              startMs={fastingSinceMeal ? lastMealMs : new Date(session.started_at).getTime()}
+              goalHours={fastingSinceMeal ? defaultTarget : session.target_hours}
+              isFast={fasting || Boolean(fastingSinceMeal)}
             />
-            {fastingSinceMeal ? null : <PhaseTimes session={session} />}
+            <View style={{ alignSelf: 'stretch' }}>
+              <TodayStrip sessions={todaySessions.data ?? []} current={session} fastHours={defaultTarget} now={minute} />
+            </View>
             {lastMealMs !== null && !fastingSinceMeal ? (
-              <LastMealNote lastMealMs={lastMealMs} fastHours={defaultTarget} now={minute} />
+              <View style={{ alignSelf: 'stretch' }}>
+                <LastMealNote lastMealMs={lastMealMs} fastHours={defaultTarget} now={minute} />
+              </View>
             ) : null}
           </>
         ) : (
-          <View style={{ gap: spacing.xs }}>
-            <Label muted>Fasting</Label>
-            <Body muted>No fasts yet. Start one to see your timer here.</Body>
+          <View style={{ alignSelf: 'stretch', gap: spacing.xs }}>
+            <Body style={{ fontWeight: '700', fontSize: 20 }}>Ready when you are</Body>
+            <Body muted>Start your first fast and the timer will appear here.</Body>
           </View>
         )}
+        {current.isSuccess && !fasting ? <TargetChips selected={nextTarget} onSelect={setTarget} /> : null}
         {current.isSuccess ? (
-          <FastControls session={session} targetHours={defaultTarget} startFrom={lastMealMs} />
+          <View style={{ alignSelf: 'stretch', gap: spacing.sm }}>
+            <FastControls session={session} targetHours={fasting ? session.target_hours : nextTarget} startFrom={lastMealMs} />
+            {session && !fastingSinceMeal ? <EditStartButton key={session.id} session={session} /> : null}
+          </View>
         ) : null}
       </Card>
-
-      <Card>
-        <Label muted>Calories today</Label>
-        {s ? (
-          (() => {
-            const eaten = s.totals.calories;
-            const goal = s.goals.daily_calories;
-            const over = goal != null && eaten > goal;
-            return (
-              <>
-                <Text style={{ color: t.text, fontVariant: ['tabular-nums'] }}>
-                  <Text style={{ fontSize: 32, fontWeight: '700', color: over ? t.danger : t.text }}>
-                    {formatKcal(eaten)}
-                  </Text>
-                  <Text style={{ fontSize: 18, color: t.textMuted }}>
-                    {goal ? ` / ${formatKcal(goal)}` : ''} kcal
-                  </Text>
-                </Text>
-                <AnimatedProgressBar progress={goal ? eaten / goal : 0} color={over ? t.progress.over : t.progress.fill} />
-                <Body muted>
-                  {goal == null
-                    ? 'Set a daily calorie goal in Settings'
-                    : over
-                      ? `${formatKcal(eaten - goal)} kcal over target`
-                      : `${formatKcal(goal - eaten)} kcal left`}
-                </Body>
-              </>
-            );
-          })()
-        ) : (
-          <QueryFallback error={summary.error} onRetry={() => summary.refetch()} />
-        )}
-        <Row>
-          <Button
-            title="View log"
-            variant="secondary"
-            onPress={() => router.navigate('/meals')}
-            style={{ flex: 1 }}
-          />
-          <Button
-            title="+ Log meal"
-            onPress={() => router.push({ pathname: '/meal/new', params: { date: today } })}
-            style={{ flex: 2 }}
-          />
-        </Row>
-      </Card>
-
-      <BodyCard goal={me.data?.goals.goal_weight_kg ?? null} now={minute} />
 
       <TodayChecklist
         items={checklist(s, fastGoalReachedToday(todaySessions.data ?? [], session, minute), defaultTarget)}
         streakDays={streak.data?.days}
       />
+
+      <CaloriesCard summary={s} error={summary.error} onRetry={() => summary.refetch()} today={today} />
+
+      <BodyCard goal={me.data?.goals.goal_weight_kg ?? null} now={minute} />
+
+      {fastStartMs !== null ? <FastingStagesCard startMs={fastStartMs} /> : null}
 
       <ErrorText error={me.error ?? current.error} />
     </Screen>

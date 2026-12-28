@@ -84,7 +84,7 @@ export default function MealsScreen() {
         />
       </Row>
 
-      <Card>
+      <Card tint="eating">
         {s ? (
           <>
             <MacroBar

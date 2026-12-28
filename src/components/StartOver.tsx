@@ -35,7 +35,7 @@ export function StartOverCard() {
   const { confirm, reset } = useConfirmReset();
   return (
     <Card>
-      <Label muted>Start over</Label>
+      <Label>↺ Start over</Label>
       <Body muted>If the timer is wrong after days of not logging, reset it and say where you are now.</Body>
       <Button
         title="Reset fasting timer"

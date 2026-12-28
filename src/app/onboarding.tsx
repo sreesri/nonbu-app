@@ -86,7 +86,7 @@ export default function OnboardingScreen() {
 
       {step === 2 ? (
         <Card>
-          <Body muted>Optional. You can change these any time in Settings.</Body>
+          <Body muted>Optional. You can change these any time in Me.</Body>
           <GoalFields drafts={drafts} onChange={(key, value) => setDrafts((d) => ({ ...d, [key]: value }))} />
         </Card>
       ) : null}

@@ -28,7 +28,7 @@ export function FavouriteMeals() {
   const list = favourites.data ?? [];
   return (
     <Card>
-      <Label muted>Favourites</Label>
+      <Label>⭐ Favourites</Label>
       {list.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm }}>
           {list.map((meal) => (
